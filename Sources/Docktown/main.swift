@@ -73,7 +73,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     var updateItem: NSMenuItem!
     let ageItem = NSMenuItem(), coinItem = NSMenuItem(), todayItem = NSMenuItem(), buildMenu = NSMenu(), birthdayMenu = NSMenu()
     let birthdays = Birthdays()
-    var target = NSRect.zero, slides = Date.distantPast
+    var dockShows = true, target = NSRect.zero, slides = Date.distantPast
     var largest = 1.0
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -169,7 +169,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         var frame = dockFrame(on: screen)
         if dock.atBottom {
             let top = screen.frame.minY + dock.top(on: screen.frame.width)
-            if !dock.shows(below: top) {
+            dockShows = dock.shows(was: dockShows, screen: screen.frame, top: top)
+            if !dockShows {
                 frame.origin.y = screen.frame.minY
             } else if dock.autohides {
                 frame.origin.y = top - 2
@@ -371,6 +372,10 @@ func selfTest() {
     Town.check()
     precondition(Birthdays.isBirthday("Sam's 30th Birthday") && Birthdays.isBirthday("BDAY dinner") && !Birthdays.isBirthday("Dentist"))
     precondition(southern("Australia/Brisbane") && southern("America/Sao_Paulo") && !southern("America/New_York") && !southern("Europe/London"))
+    func revealed(_ was: Bool, _ x: CGFloat, _ y: CGFloat) -> Bool {
+        dockRevealed(was: was, mouse: NSPoint(x: x, y: y), screen: NSRect(x: 0, y: 0, width: 1440, height: 900), top: 70)
+    }
+    precondition(revealed(false, 700, 0) && !revealed(false, 700, 40) && revealed(true, 700, 40) && !revealed(true, 700, 90) && !revealed(false, 1500, 0))
     precondition(Update.newer("0.10.0", than: "0.9.3"))
     precondition(!Update.newer("0.1.0", than: "0.1.0"))
     precondition(Update.sum(for: "Docktown.zip", in: "aa  Docktown.dmg\nbb  Docktown.zip\n") == "bb")
