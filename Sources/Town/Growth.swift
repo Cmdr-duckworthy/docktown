@@ -1,5 +1,6 @@
 /// Everything the town remembers between launches.
-public struct Progress: Codable, Equatable {
+/// Not called Progress, which Foundation already has.
+public struct Growth: Codable, Equatable {
     public struct Flower: Codable, Equatable {
         public var kind: Int
         public var planted: Int // the day
@@ -26,15 +27,15 @@ public struct Progress: Codable, Equatable {
     public static let extras = [("Bench", 40), ("Lamp Posts", 80), ("Bunting", 120)]
 
     /// The age that has begun, going by hours alone.
-    var begun: Int { Progress.starts.lastIndex { minutes >= $0 * 60 } ?? 0 }
+    var begun: Int { Growth.starts.lastIndex { minutes >= $0 * 60 } ?? 0 }
 
-    public var ageName: String { Progress.ages[(built + Progress.plots - 1) / Progress.plots] }
+    public var ageName: String { Growth.ages[(built + Growth.plots - 1) / Growth.plots] }
 
     /// The next age and the whole hours left until it, or nil in the city.
     public var next: (name: String, hours: Int)? {
         let age = begun + 1
-        guard age < Progress.starts.count else { return nil }
-        return (Progress.ages[age], (Progress.starts[age] * 60 - minutes + 59) / 60)
+        guard age < Growth.starts.count else { return nil }
+        return (Growth.ages[age], (Growth.starts[age] * 60 - minutes + 59) / 60)
     }
 
     /// Call for each minute the Mac is on: earns a coin, and the townsfolk put up what is due.
@@ -43,12 +44,12 @@ public struct Progress: Codable, Equatable {
         coins += 1
         let age = begun
         guard age > 0 else { return }
-        let due = (minutes - Progress.starts[age] * 60) / (Progress.pace[age] * 60) + 1
-        built = max(built, (age - 1) * Progress.plots + min(Progress.plots, due))
+        let due = (minutes - Growth.starts[age] * 60) / (Growth.pace[age] * 60) + 1
+        built = max(built, (age - 1) * Growth.plots + min(Growth.plots, due))
     }
 
     /// What the next building costs, or nil when this age has nothing left to build.
-    public var buildingPrice: Int? { built < begun * Progress.plots ? Progress.prices[built / Progress.plots + 1] : nil }
+    public var buildingPrice: Int? { built < begun * Growth.plots ? Growth.prices[built / Growth.plots + 1] : nil }
 
     public mutating func build() {
         guard let price = buildingPrice, coins >= price else { return }
@@ -57,26 +58,26 @@ public struct Progress: Codable, Equatable {
     }
 
     public mutating func plant(_ kind: Int, day: Int) {
-        guard Progress.flowers.indices.contains(kind), garden.count < Progress.gardenSize, coins >= Progress.flowerPrice else { return }
-        coins -= Progress.flowerPrice
+        guard Growth.flowers.indices.contains(kind), garden.count < Growth.gardenSize, coins >= Growth.flowerPrice else { return }
+        coins -= Growth.flowerPrice
         garden.append(Flower(kind: kind, planted: day))
     }
 
     public mutating func buy(_ extra: String) {
-        guard let price = Progress.extras.first(where: { $0.0 == extra })?.1, !extras.contains(extra), coins >= price else { return }
+        guard let price = Growth.extras.first(where: { $0.0 == extra })?.1, !extras.contains(extra), coins >= price else { return }
         coins -= price
         extras.insert(extra)
     }
 
     /// The same town as it will look once `age` is finished.
-    public func imagining(age: Int) -> Progress {
+    public func imagining(age: Int) -> Growth {
         var copy = self
-        copy.built = age * Progress.plots
+        copy.built = age * Growth.plots
         return copy
     }
 
     static func check() {
-        var p = Progress()
+        var p = Growth()
         for _ in 0..<599 { p.minute() }
         precondition(p.built == 0 && p.coins == 599 && p.next! == ("Village", 1) && p.buildingPrice == nil)
         p.minute()

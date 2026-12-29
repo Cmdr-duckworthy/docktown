@@ -7,12 +7,12 @@ Town.check()
 let frames = CommandLine.arguments.dropFirst().first.flatMap(Int.init) ?? 0
 for scene in CommandLine.arguments.dropFirst(2) {
     let parts = scene.split(separator: ":").compactMap { Double($0) }
-    var progress = Progress()
+    var progress = Growth()
     progress.built = Int(parts[0])
     progress.coins = 1000
     if progress.built % 6 == 0 && progress.built > 0 { // show off a planted garden and the extras
         for i in 0..<8 { progress.plant(i % 5, day: [0, 12, 25, 45][i / 2]) }
-        for extra in Progress.extras { progress.buy(extra.0) }
+        for extra in Growth.extras { progress.buy(extra.0) }
     }
     var town = Town(progress: progress, hour: parts[1], day: 50)
     for _ in 0..<frames {

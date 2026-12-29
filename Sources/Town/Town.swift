@@ -3,7 +3,7 @@
 public struct Town {
     public static let framesPerSecond = 8
     public static let width = 300
-    public var progress: Progress
+    public var progress: Growth
 
     private enum Doing { case walking, idle, sitting, asleep }
 
@@ -29,7 +29,7 @@ public struct Town {
 
     private let width = Town.width, middle = 108 // the fire, later the fountain
 
-    public init(progress: Progress, hour: Double, day: Int, seed: UInt64 = 1) {
+    public init(progress: Growth, hour: Double, day: Int, seed: UInt64 = 1) {
         self.progress = progress
         self.hour = hour
         self.day = day
@@ -47,11 +47,11 @@ public struct Town {
 
     private func age(ofPlot plot: Int) -> Int {
         let place = Town.order.firstIndex(of: plot)!
-        return shown / Progress.plots + (place < shown % Progress.plots ? 1 : 0)
+        return shown / Growth.plots + (place < shown % Growth.plots ? 1 : 0)
     }
 
     /// The age people dress for: it turns halfway through the building work.
-    private var era: Int { (shown + Progress.plots / 2) / Progress.plots }
+    private var era: Int { (shown + Growth.plots / 2) / Growth.plots }
 
     // MARK: Who is who
 
@@ -217,14 +217,14 @@ public struct Town {
     public func pixels() -> [UInt8] {
         let night = Town.night(hour), cosy = hour >= 17 || hour < 6.5
         let on = night == 0 ? 0 : hour >= 17 && hour < 23 ? 0.85 : era == 3 ? 0.35 : 0.12 // lit windows
-        let ages = (0..<Progress.plots).map(age(ofPlot:))
+        let ages = (0..<Growth.plots).map(age(ofPlot:))
         var c = Canvas(width: width)
         c.street { x in Canvas.plots.firstIndex { x >= $0.x - 10 && x < $0.x + $0.w + 8 }.map { ages[$0] } ?? era }
         for (plot, age) in ages.enumerated() { c.behind(plot, age: age, on: on) }
         c.tree(227, size: 5, far: true)
         for (plot, age) in ages.enumerated() { c.plot(plot, age: age, on: on, hour: hour, beat: beat) }
         if works > 0 {
-            let site = Canvas.plots[Town.order[(shown - 1) % Progress.plots]]
+            let site = Canvas.plots[Town.order[(shown - 1) % Growth.plots]]
             c.scaffold(site.x, site.w, beat: beat)
         }
         if era == 0 {
@@ -269,7 +269,7 @@ public struct Town {
         for i in 0..<25 { c.dot(230 + i, ground, i % 3 == 0 ? hex(0x78605B) : wood) }
         for x in [229, 255] { c.dot(x, ground - 1, hex(0xF4F1E4)); c.dot(x, ground - 2, hex(0xF4F1E4)) }
         for (i, f) in progress.garden.enumerated() {
-            c.planted(232 + i * 3, Progress.flowers[f.kind].1, days: max(0, day - f.planted))
+            c.planted(232 + i * 3, Growth.flowers[f.kind].1, days: max(0, day - f.planted))
         }
     }
 
@@ -277,10 +277,10 @@ public struct Town {
 
     /// Lives through two days in every age and stops the program if anything goes wrong.
     public static func check() {
-        Progress.check()
+        Growth.check()
         precondition(night(12) == 0 && night(0) == 1 && night(23) == 1 && night(6.5) == 0)
         for age in 0..<4 {
-            var town = Town(progress: Progress().imagining(age: age), hour: 12, day: 0)
+            var town = Town(progress: Growth().imagining(age: age), hour: 12, day: 0)
             precondition(town.people.count == headcount[age] && town.kittens.count == (age > 0 ? 3 : 0))
             var travelled = 0
             for frame in 0..<48_000 {
@@ -302,7 +302,7 @@ public struct Town {
             precondition(travelled > 500, "nobody walks")
         }
         // A new building gets scaffolding for a while, and only one goes up at a time.
-        var town = Town(progress: Progress(), hour: 12, day: 0)
+        var town = Town(progress: Growth(), hour: 12, day: 0)
         town.progress.built = 1
         town.step(hour: 12, day: 0)
         precondition(town.shown == 1 && town.works > 0 && town.age(ofPlot: 2) == 1 && town.age(ofPlot: 1) == 0)

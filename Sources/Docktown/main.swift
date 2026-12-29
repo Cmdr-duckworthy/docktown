@@ -5,7 +5,7 @@ import Town
 final class TownView: NSView {
     private(set) var town: Town
     private var previewEnds = Date.distantPast
-    var progress: Progress {
+    var progress: Growth {
         didSet {
             if let data = try? JSONEncoder().encode(progress) { UserDefaults.standard.set(data, forKey: "progress") }
         }
@@ -13,7 +13,7 @@ final class TownView: NSView {
 
     init() {
         let saved = UserDefaults.standard.data(forKey: "progress")
-        progress = saved.flatMap { try? JSONDecoder().decode(Progress.self, from: $0) } ?? Progress()
+        progress = saved.flatMap { try? JSONDecoder().decode(Growth.self, from: $0) } ?? Growth()
         let now = TownView.now
         town = Town(progress: progress, hour: now.hour, day: now.day, seed: UInt64.random(in: 0...UInt64.max))
         super.init(frame: .zero)
@@ -88,7 +88,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         buildMenu.autoenablesItems = false
         menu.addItem(withTitle: "Build", action: nil, keyEquivalent: "").submenu = buildMenu
         let previews = NSMenu()
-        for (age, name) in Progress.ages.enumerated() {
+        for (age, name) in Growth.ages.enumerated() {
             let item = previews.addItem(withTitle: name, action: #selector(preview), keyEquivalent: "")
             item.target = self
             item.tag = age
@@ -159,16 +159,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             item.isEnabled = p.coins >= price
         }
         if let price = p.buildingPrice { offer("Next Building Now", price, #selector(build)) }
-        for (i, extra) in Progress.extras.enumerated() where !p.extras.contains(extra.0) { offer(extra.0, extra.1, #selector(buy), tag: i) }
-        if p.garden.count < Progress.gardenSize {
+        for (i, extra) in Growth.extras.enumerated() where !p.extras.contains(extra.0) { offer(extra.0, extra.1, #selector(buy), tag: i) }
+        if p.garden.count < Growth.gardenSize {
             buildMenu.addItem(.separator())
-            for (i, flower) in Progress.flowers.enumerated() { offer("Plant a \(flower.0)", Progress.flowerPrice, #selector(plant), tag: i) }
+            for (i, flower) in Growth.flowers.enumerated() { offer("Plant a \(flower.0)", Growth.flowerPrice, #selector(plant), tag: i) }
         }
         if buildMenu.items.isEmpty { buildMenu.addItem(withTitle: "Everything is built for now", action: nil, keyEquivalent: "").isEnabled = false }
     }
 
     @objc func build() { town.progress.build() }
-    @objc func buy(_ item: NSMenuItem) { town.progress.buy(Progress.extras[item.tag].0) }
+    @objc func buy(_ item: NSMenuItem) { town.progress.buy(Growth.extras[item.tag].0) }
     @objc func plant(_ item: NSMenuItem) { town.progress.plant(item.tag, day: TownView.now.day) }
     @objc func preview(_ item: NSMenuItem) { town.preview(age: item.tag) }
 
