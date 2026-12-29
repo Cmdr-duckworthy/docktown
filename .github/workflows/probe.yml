@@ -1,62 +1,19 @@
-name: Probe the Dock
+name: Check on macOS 26
 on: pull_request
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26-intel, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+  check:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - run: scripts/bundle.sh
+      - run: dist/Docktown.app/Contents/MacOS/Docktown --selftest
       - run: |
-          sw_vers -productVersion
-          cat > /tmp/p.swift <<'S'
-          import AppKit
-          func dump(_ label: String) {
-            print("==", label)
-            for s in NSScreen.screens { print("screen", s.frame, "visible", s.visibleFrame) }
-            let d = UserDefaults(suiteName: "com.apple.dock")!
-            print("tilesize", d.object(forKey: "tilesize") ?? "nil", "recents", d.object(forKey: "show-recents") ?? "nil", "apps", (d.array(forKey: "persistent-apps") ?? []).count, "others", (d.array(forKey: "persistent-others") ?? []).count, "recent", (d.array(forKey: "recent-apps") ?? []).count)
-            for case let t as [String: Any] in d.array(forKey: "persistent-apps") ?? [] { print("  tile", t["tile-type"] ?? "", (t["tile-data"] as? [String: Any])?["bundle-identifier"] ?? "NO ID") }
-            print("running", NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map { $0.bundleIdentifier ?? "none" })
-            for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [] where (w["kCGWindowOwnerName"] as? String) == "Dock" { print("win", w["kCGWindowLayer"]!, w["kCGWindowBounds"]!, w["kCGWindowAlpha"]!, w["kCGWindowIsOnscreen"] ?? "off") }
-            print("trusted", AXIsProcessTrusted())
-            let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first!
-            var kids: CFTypeRef?
-            print("ax", AXUIElementCopyAttributeValue(AXUIElementCreateApplication(dock.processIdentifier), "AXChildren" as CFString, &kids).rawValue)
-            for k in kids as? [AXUIElement] ?? [] {
-              var f: CFTypeRef?; AXUIElementCopyAttributeValue(k, "AXFrame" as CFString, &f); print("list", f as Any)
-              var i: CFTypeRef?; AXUIElementCopyAttributeValue(k, "AXChildren" as CFString, &i)
-              for c in i as? [AXUIElement] ?? [] { var g: CFTypeRef?, t: CFTypeRef?, r: CFTypeRef?; AXUIElementCopyAttributeValue(c, "AXFrame" as CFString, &g); AXUIElementCopyAttributeValue(c, "AXTitle" as CFString, &t); AXUIElementCopyAttributeValue(c, "AXSubrole" as CFString, &r); print("  item", t ?? "-" as CFString, r ?? "-" as CFString, g as Any) }
-            }
-          }
-          dump("now")
-          S
-          swiftc -o /tmp/p /tmp/p.swift 
-          cat > /tmp/edge.py <<'S'
-          import subprocess, struct, sys, re
-          subprocess.run(["screencapture","-x","/tmp/s.png"],check=True); subprocess.run(["sips","-s","format","bmp","/tmp/s.png","--out","/tmp/s.bmp"],check=True,stdout=subprocess.DEVNULL)
-          d=open("/tmp/s.bmp","rb").read(); st,=struct.unpack_from("<I",d,10); w,h,_,b=struct.unpack_from("<iiHH",d,18); n=b//8; stride=(w*n+3)//4*4
-          def px(x,up):  # up = points above the bottom, scale 1
-              r = up if h>0 else -h-1-up
-              o=st+r*stride+x*n; return tuple(d[o:o+3][::-1])
-          x0,y0,W,H=[float(v) for v in re.findall(r"list .*?x:([\d.]+) y:([\d.]+) w:([\d.]+) h:([\d.]+)",open("/tmp/o").read())[0]]
-          H0=abs(h); top=int(H0-y0); print("size",w,h,"ax top above bottom",top,"ax bottom",int(H0-y0-H))
-          x=int(x0+W/3)
-          col=[sum(px(x,u)) for u in range(0,top+12)]; base=col[-1]
-          lit=[u for u,v in enumerate(col) if abs(v-base)>20 and abs(col[0]-base)<=20 or abs(v-base)>20]; print("glass rows",lit[0] if lit else None,"to",lit[-1] if lit else None,"near top",col[top-9:top+3])
-          y=int(top-H/2); r=[sum(px(k,y)) for k in range(0,w)]; g=[k for k,v in enumerate(r) if abs(v-r[0])>20]; print("glass columns",g[0] if g else None,"to",g[-1] if g else None)
-          S
-          show() { echo "#### $1"; for i in 1 2 3 4 5 6 7 8; do /tmp/p > /tmp/o; grep -q "^list" /tmp/o && break; sleep 2; done; grep -E "^screen|^tilesize|^list|running|Separator|Finder AX|Trash AX|TextEdit|Calculator" /tmp/o || true; python3 /tmp/edge.py || true; }
-          show default
-          defaults write com.apple.dock tilesize -int 100; killall Dock; sleep 5; show "tile 100"
-          defaults write com.apple.dock tilesize -int 128; killall Dock; sleep 5; show "tile 128"
-          defaults write com.apple.dock tilesize -int 36; killall Dock; sleep 5; show "tile 36"
-          defaults write com.apple.dock tilesize -int 48; killall Dock; sleep 5; show "tile 48"
-          defaults write com.apple.dock tilesize -int 56; killall Dock; sleep 5; show "tile 56"
-          defaults write com.apple.dock tilesize -int 42; killall Dock; sleep 5; show "tile 42"
-          defaults write com.apple.dock show-recents -bool false; killall Dock; sleep 5; show "no recents"
-          open -a TextEdit; sleep 5; show "unpinned app, no recents"
-          defaults write com.apple.dock show-recents -bool true; killall Dock; sleep 6; show "unpinned app, recents"
+          for tile in 64 48 128 42; do
+            echo "#### tile $tile"
+            defaults write com.apple.dock tilesize -int $tile; killall Dock; sleep 5
+            open dist/Docktown.app; sleep 6
+            screencapture -x a.png; pkill -x Docktown; sleep 2; screencapture -x b.png
+            dock=$(osascript -e 'tell application "System Events" to tell process "Dock" to get position of list 1')
+            python3 scripts/find-town.py a.png b.png "$dock" || echo "::warning::FAILED at $tile"
+          done

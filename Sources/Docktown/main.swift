@@ -145,11 +145,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     }
 
     /// Where the Dock should be, as tall as the town.
+    /// The space macOS keeps for a visible Dock ends 1 to 3 points above the Dock itself.
     func dockFrame(on screen: NSScreen?) -> NSRect {
         guard let screen else { return .zero }
-        let nudge = UserDefaults.standard.double(forKey: "widthNudge")
-        let width = min(screen.frame.width, max(200, dockWidth(items: dock.itemCount, tile: dock.tile, screen: screen.frame.width) + nudge))
-        return NSRect(x: screen.frame.midX - width / 2, y: screen.visibleFrame.minY, width: width, height: stripHeight)
+        let sink: CGFloat = screen.visibleFrame.minY > screen.frame.minY ? 3 : 0
+        let nudge = UserDefaults.standard.double(forKey: "dockNudge")
+        let width = min(screen.frame.width, dock.width(on: screen.frame.width) + nudge)
+        return NSRect(x: screen.frame.midX - width / 2, y: screen.visibleFrame.minY - sink, width: width, height: stripHeight)
     }
 
     func place() {
@@ -158,9 +160,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
                 ?? NSScreen.screens.first else { return }
         var frame = dockFrame(on: screen)
         if dock.autohides && dock.atBottom {
+            let top = dock.top(on: screen.frame.width)
             revealed = dockRevealed(was: revealed, mouse: NSEvent.mouseLocation, screen: screen.frame,
-                                    strip: frame, dockHeight: dock.height)
-            frame.origin.y = screen.frame.minY + (revealed ? dock.height : 0)
+                                    strip: frame, dockHeight: top)
+            frame.origin.y = screen.frame.minY + (revealed ? top - 2 : 0)
         }
         frame.origin.x += townInset
         frame.size.width = CGFloat(Town.width)
@@ -263,14 +266,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     }
 
     func nudge(by amount: Double) {
-        let key = "widthNudge"
+        let key = "dockNudge"
         UserDefaults.standard.set(UserDefaults.standard.double(forKey: key) + amount, forKey: key)
         place()
     }
 
     // The Dock is centred, so a wider guess starts further left.
-    @objc func moveLeft() { nudge(by: 10) }
-    @objc func moveRight() { nudge(by: -10) }
+    @objc func moveLeft() { nudge(by: 20) }
+    @objc func moveRight() { nudge(by: -20) }
 
     func checkAutomatically() {
         if UserDefaults.standard.bool(forKey: "automaticUpdates") { check(tellMe: false) }
@@ -331,9 +334,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
 }
 
 func selfTest() {
-    precondition(dockWidth(items: 10, tile: 50, screen: 1440) == 600)
-    precondition(dockWidth(items: 100, tile: 50, screen: 1440) == 1440)
-    precondition(dockWidth(items: 0, tile: 16, screen: 1440) == 200)
+    // Real Docks: tile size, icons and separators, macOS 26 or not, then the width and top edge they had on a 1920 screen.
+    for (tile, units, glass, width, top) in [(64, 21.45, true, 1474, 89), (48, 21.45, true, 1132, 73), (36, 21.45, true, 822, 55), (128, 21.45, true, 1784, 103),
+                                             (64, 19.45, false, 1328, 84), (42, 19.45, false, 862, 58), (128, 19.45, false, 1758, 106), (42, 20.9, false, 926, 58)] as [(CGFloat, CGFloat, Bool, CGFloat, CGFloat)] {
+        precondition(abs(dockWidth(units: units, tile: tile, screen: 1920, glass: glass) - width) <= 3)
+        precondition(abs(dockTop(pitch: dockPitch(units: units, tile: tile, screen: 1920), glass: glass) - top) <= 1)
+    }
     Town.check()
     precondition(Birthdays.isBirthday("Sam's 30th Birthday") && Birthdays.isBirthday("BDAY dinner") && !Birthdays.isBirthday("Dentist"))
     precondition(southern("Australia/Brisbane") && southern("America/Sao_Paulo") && !southern("America/New_York") && !southern("Europe/London"))

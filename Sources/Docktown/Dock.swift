@@ -4,12 +4,25 @@ import Town
 let stripHeight = CGFloat(townHeight)
 
 /// Clear of the Dock's rounded corner.
-let townInset: CGFloat = 24
+let townInset: CGFloat = 20
 
-// shortcut: macOS has no public API for the Dock's size, so it is estimated from the Dock's settings
-// and nudged from the menu. Read it through Accessibility if the estimate is not good enough.
-func dockWidth(items: Int, tile: CGFloat, screen: CGFloat) -> CGFloat {
-    min(screen, max(200, CGFloat(items) * tile * 1.1 + tile))
+// shortcut: macOS has no public API for the Dock's place, so these copy how it lays itself out, as measured
+// on macOS 15 and 26. Minimised windows and spacers are not counted; Move Left and Move Right cover those.
+
+/// How much room one icon takes. The Dock shrinks its icons when they would not fit on the screen.
+/// `units` is the number of icons, with a separator counting as 0.45.
+func dockPitch(units: CGFloat, tile: CGFloat, screen: CGFloat) -> CGFloat {
+    min(tile + (tile < 46 ? 2 : 4), screen / (units + 1.86))
+}
+
+func dockWidth(units: CGFloat, tile: CGFloat, screen: CGFloat, glass: Bool) -> CGFloat {
+    let pitch = dockPitch(units: units, tile: tile, screen: screen)
+    return pitch * units + (glass && pitch > 48 ? 16 : 6)
+}
+
+/// From the bottom of the screen to the Dock's top edge.
+func dockTop(pitch: CGFloat, glass: Bool) -> CGFloat {
+    pitch + (glass ? (pitch > 48 ? 21 : 17) : pitch > 48 ? 16 : 14)
 }
 
 /// The Dock reveals when the pointer hits the bottom edge and hides once it moves above the Dock.
@@ -34,24 +47,28 @@ func southern(_ zone: String) -> Bool {
 struct Dock {
     let prefs = UserDefaults(suiteName: "com.apple.dock")
 
-    var tile: CGFloat { CGFloat(prefs?.object(forKey: "tilesize") as? Double ?? 48) }
+    var tile: CGFloat { CGFloat(prefs?.object(forKey: "tilesize") as? Double ?? 64) }
     var autohides: Bool { prefs?.bool(forKey: "autohide") ?? false }
     var atBottom: Bool { (prefs?.string(forKey: "orientation") ?? "bottom") == "bottom" }
-    var height: CGFloat { tile + 20 }
+    /// The rounder Dock that came with macOS 26.
+    var glass: Bool { if #available(macOS 26, *) { return true } else { return false } }
 
-    var itemCount: Int {
+    func width(on screen: CGFloat) -> CGFloat { dockWidth(units: units, tile: tile, screen: screen, glass: glass) }
+    func top(on screen: CGFloat) -> CGFloat { dockTop(pitch: dockPitch(units: units, tile: tile, screen: screen), glass: glass) }
+
+    var units: CGFloat {
         func ids(_ key: String) -> [String] {
             (prefs?.array(forKey: key) as? [[String: Any]] ?? []).map {
                 ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String ?? ""
             }
         }
-        let pinned = Set(ids("persistent-apps") + ["com.apple.finder"])
+        let pinned = ids("persistent-apps") + ["com.apple.finder"]
         let running = Set(NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
             .compactMap(\.bundleIdentifier))
         let showRecents = prefs?.object(forKey: "show-recents") as? Bool ?? true
-        let recents = showRecents ? Set(ids("recent-apps")) : []
-        // +1 for the Trash
-        return pinned.count + running.union(recents).subtracting(pinned).count + ids("persistent-others").count + 1
+        let others = running.union(showRecents ? ids("recent-apps") : []).subtracting(pinned).count
+        // The Trash, and a separator before the folders. Recent apps get a separator of their own.
+        return CGFloat(pinned.count + others + ids("persistent-others").count + 1) + (showRecents && others > 0 ? 0.9 : 0.45)
     }
 }
