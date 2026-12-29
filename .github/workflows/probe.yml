@@ -45,10 +45,11 @@ jobs:
           x0,y0,W,H=[float(v) for v in re.findall(r"list .*?x:([\d.]+) y:([\d.]+) w:([\d.]+) h:([\d.]+)",open("/tmp/o").read())[0]]
           H0=abs(h); top=int(H0-y0); print("size",w,h,"ax top above bottom",top,"ax bottom",int(H0-y0-H))
           x=int(x0+W/3)
-          for u in list(range(top+4,top-14,-1))+list(range(14,-1,-1)): print("up",u,[px(x+k,u) for k in (0,25,50)])
-          print("row",[ (k,px(int(x0)+k,int(top-H/2))) for k in range(-8,14)])
+          col=[sum(px(x,u)) for u in range(0,top+12)]; base=col[-1]
+          lit=[u for u,v in enumerate(col) if abs(v-base)>20 and abs(col[0]-base)<=20 or abs(v-base)>20]; print("glass rows",lit[0] if lit else None,"to",lit[-1] if lit else None,"near top",col[top-9:top+3])
+          y=int(top-H/2); r=[sum(px(k,y)) for k in range(0,W0:=w)]; g=[k for k,v in enumerate(r) if abs(v-r[0])>20]; print("glass columns",g[0] if g else None,"to",g[-1] if g else None)
           S
-          show() { echo "#### $1"; /tmp/p > /tmp/o; grep -E "^screen|^tilesize|^list|running|Separator|Finder AX|Trash AX|TextEdit|Calculator" /tmp/o; python3 /tmp/edge.py; }
+          show() { echo "#### $1"; for i in 1 2 3 4 5 6 7 8; do /tmp/p > /tmp/o; grep -q "^list" /tmp/o && break; sleep 2; done; grep -E "^screen|^tilesize|^list|running|Separator|Finder AX|Trash AX|TextEdit|Calculator" /tmp/o || true; python3 /tmp/edge.py || true; }
           show default
           open -a TextEdit; open -a Calculator; sleep 4; show "two unpinned apps"
           defaults write com.apple.dock tilesize -int 100; killall Dock; sleep 5; show "tile 100"
