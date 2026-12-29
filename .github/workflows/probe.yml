@@ -34,9 +34,25 @@ jobs:
           }
           dump("now")
           S
-          swiftc -o /tmp/p /tmp/p.swift && /tmp/p
-          osascript -e 'tell application "System Events" to tell process "Dock" to get {position, size} of list 1' || true
-          osascript -e 'tell application "System Events" to tell process "Dock" to get {name, position, size} of every UI element of list 1' || true
-          defaults write com.apple.dock tilesize -int 48; killall Dock; sleep 5; echo TILE48; /tmp/p
-          osascript -e 'tell application "System Events" to tell process "Dock" to get {position, size} of list 1' || true
-          osascript -e 'tell application "System Events" to tell process "Dock" to get {name, position, size} of every UI element of list 1' || true
+          swiftc -o /tmp/p /tmp/p.swift 
+          cat > /tmp/edge.py <<'S'
+          import subprocess, struct, sys, re
+          subprocess.run(["screencapture","-x","/tmp/s.png"],check=True); subprocess.run(["sips","-s","format","bmp","/tmp/s.png","--out","/tmp/s.bmp"],check=True,stdout=subprocess.DEVNULL)
+          d=open("/tmp/s.bmp","rb").read(); st,=struct.unpack_from("<I",d,10); w,h,_,b=struct.unpack_from("<iiHH",d,18); n=b//8; stride=(w*n+3)//4*4
+          def px(x,up):  # up = points above the bottom, scale 1
+              r = up if h>0 else -h-1-up
+              o=st+r*stride+x*n; return tuple(d[o:o+3][::-1])
+          x0,y0,W,H=[float(v) for v in re.findall(r"list .*?x:([\d.]+) y:([\d.]+) w:([\d.]+) h:([\d.]+)",open("/tmp/o").read())[0]]
+          H0=abs(h); top=int(H0-y0); print("size",w,h,"ax top above bottom",top,"ax bottom",int(H0-y0-H))
+          x=int(x0+W/3)
+          for u in list(range(top+4,top-14,-1))+list(range(14,-1,-1)): print("up",u,[px(x+k,u) for k in (0,25,50)])
+          print("row",[ (k,px(int(x0)+k,int(top-H/2))) for k in range(-8,14)])
+          S
+          show() { echo "#### $1"; /tmp/p > /tmp/o; grep -E "^screen|^tilesize|^list|running|Separator|Finder AX|Trash AX|TextEdit|Calculator" /tmp/o; python3 /tmp/edge.py; }
+          show default
+          open -a TextEdit; open -a Calculator; sleep 4; show "two unpinned apps"
+          defaults write com.apple.dock tilesize -int 100; killall Dock; sleep 5; show "tile 100"
+          defaults write com.apple.dock tilesize -int 128; killall Dock; sleep 5; show "tile 128"
+          defaults write com.apple.dock tilesize -int 36; killall Dock; sleep 5; show "tile 36"
+          defaults write com.apple.dock show-recents -bool false; killall Dock; sleep 5; show "no recents"
+          defaults write com.apple.dock autohide -bool true; killall Dock; sleep 5; show "autohide"
