@@ -88,7 +88,7 @@ enum Update {
     }
 
     /// Opens the app again once this copy has quit.
-    static func relaunch() {
+    @MainActor static func relaunch() {
         let script = #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; open "$2""#
         _ = try? Process.run(URL(fileURLWithPath: "/bin/sh"), arguments:
             ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath])
