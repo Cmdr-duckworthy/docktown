@@ -1,5 +1,4 @@
 import AppKit
-import Sparkle
 
 /// Placeholder for the town: a strip of grass and an outline, so the position can be checked by eye.
 final class StripView: NSView {
@@ -17,7 +16,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let dock = Dock()
     var panel: NSPanel!
     var statusItem: NSStatusItem!
-    var updater: SPUStandardUpdaterController?
+    var staged: (version: String, app: URL)?
+    var checking = false
+    var updateItem: NSMenuItem!
     var revealed = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -37,18 +38,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         statusItem.button?.image = NSImage(systemSymbolName: "house", accessibilityDescription: "Docktown")
         let menu = NSMenu()
         for (title, action) in [("Hide Town", #selector(toggle)), ("Wider", #selector(wider)),
-                                ("Narrower", #selector(narrower)), ("Check for Updates…", #selector(checkForUpdates))] {
+                                ("Narrower", #selector(narrower))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        menu.addItem(.separator())
+        updateItem = menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(withTitle: "Check Automatically", action: #selector(toggleAutomatic), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Docktown", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
 
-        // Builds without a signing key (see README) have no updater.
-        if Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil {
-            updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
-            updater?.updater.checkForUpdatesInBackground()
-        }
+        UserDefaults.standard.register(defaults: ["automaticUpdates": true])
+        checkAutomatically()
+        Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkAutomatically() }
 
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.place() }
     }
@@ -83,10 +86,61 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func wider() { nudge(by: 20) }
     @objc func narrower() { nudge(by: -20) }
-    @objc func checkForUpdates() { updater?.checkForUpdates(nil) }
+    func checkAutomatically() {
+        if UserDefaults.standard.bool(forKey: "automaticUpdates") { check(tellMe: false) }
+    }
+
+    @objc func toggleAutomatic() {
+        let key = "automaticUpdates"
+        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: key), forKey: key)
+        checkAutomatically()
+    }
+
+    @objc func checkForUpdates() {
+        guard let staged else { return check(tellMe: true) }
+        do {
+            try Update.install(staged.app, over: Bundle.main.bundleURL)
+            Update.relaunch()
+        } catch {
+            self.staged = nil // download it again next time
+            updateItem.title = "Check for Updates…"
+            say("The update could not be installed", error.localizedDescription)
+        }
+    }
+
+    /// Automatic checks stay quiet when there is nothing to do; the menu item reports back.
+    func check(tellMe: Bool) {
+        guard !checking, staged == nil else { return }
+        checking = true
+        Task { @MainActor in
+            defer { checking = false }
+            do {
+                if let found = try await Update.download() {
+                    staged = found
+                    updateItem.title = "Restart to Update to \(found.version)"
+                    if tellMe { say("Docktown \(found.version) is ready", "Choose Restart to Update in the menu.") }
+                } else if tellMe {
+                    say("You have the latest version", "This is Docktown \(Update.current).")
+                }
+            } catch {
+                if tellMe { say("Could not update", error.localizedDescription) }
+            }
+        }
+    }
+
+    func say(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(checkForUpdates) || updater != nil
+        if item.action == #selector(toggleAutomatic) {
+            item.state = UserDefaults.standard.bool(forKey: "automaticUpdates") ? .on : .off
+        }
+        return true
     }
 }
 
@@ -104,6 +158,22 @@ func selfTest() {
     precondition(!revealed(false, 700, 40))
     precondition(revealed(true, 700, 40))
     precondition(!revealed(true, 700, 90))
+    precondition(Update.newer("0.10.0", than: "0.9.3"))
+    precondition(!Update.newer("0.1.0", than: "0.1.0"))
+    precondition(Update.sum(for: "Docktown.zip", in: "aa  Docktown.dmg\nbb  Docktown.zip\n") == "bb")
+    precondition(Update.sum(for: "Docktown.zip", in: "aa  Docktown.dmg\n") == nil)
+
+    // Installing replaces the old app with the new one.
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let old = root.appendingPathComponent("Old.app"), new = root.appendingPathComponent("New.app")
+    for (app, text) in [(old, "old"), (new, "new")] {
+        try! files.createDirectory(at: app, withIntermediateDirectories: true)
+        try! text.write(to: app.appendingPathComponent("v"), atomically: true, encoding: .utf8)
+    }
+    try! Update.install(new, over: old)
+    precondition((try? String(contentsOf: old.appendingPathComponent("v"), encoding: .utf8)) == "new")
+    try? files.removeItem(at: root)
     print("selftest ok")
 }
 
