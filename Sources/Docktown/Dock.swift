@@ -33,11 +33,8 @@ func largestScale(dockWidth: CGFloat) -> Double {
     townScales.last { CGFloat(Town.width) * $0 <= dockWidth - 2 * townInset } ?? townScales[0]
 }
 
-/// The Dock reveals when the pointer hits the bottom edge and hides once it moves above the Dock.
-func dockRevealed(was: Bool, mouse: NSPoint, screen: NSRect, strip: NSRect, dockHeight: CGFloat) -> Bool {
-    guard screen.contains(NSPoint(x: mouse.x, y: max(mouse.y, screen.minY + 1))) else { return false }
-    if was { return mouse.y <= screen.minY + dockHeight }
-    return mouse.y <= screen.minY + 2 && mouse.x >= strip.minX && mouse.x <= strip.maxX
+func dockRevealed(was: Bool, mouse: NSPoint, screen: NSRect, top: CGFloat) -> Bool {
+    mouse.x >= screen.minX && mouse.x <= screen.maxX && mouse.y <= (was ? top : screen.minY + 2)
 }
 
 /// Whether the Mac's time zone is in the southern half of the world. macOS keeps the zone in step with
@@ -60,6 +57,21 @@ struct Dock {
     var atBottom: Bool { (prefs?.string(forKey: "orientation") ?? "bottom") == "bottom" }
     /// The rounder Dock that came with macOS 26.
     var glass: Bool { if #available(macOS 26, *) { return true } else { return false } }
+
+    /// Whether the Dock is showing. macOS takes its window off the screen while it is hidden, and it can hide by
+    /// setting or in a full-screen app. The window goes only after the Dock has slid away, and macOS 26 can keep it,
+    /// so where the Dock hides the pointer counts too: touching the bottom edge shows it, moving above it hides it.
+    func shows(was: Bool, screen: NSRect, top: CGFloat) -> Bool {
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
+        let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+        let layers = windows.map { ($0[kCGWindowOwnerPID] as? pid_t, $0[kCGWindowLayer] as? Int ?? 0) }
+        // The Dock's own level is 20, or up to 27 while desktops slide past.
+        guard layers.contains(where: { $0.0 == pid && (20...27).contains($0.1) }) else { return false }
+        // A full-screen app has neither a menu bar nor desktop icons.
+        let desktop = [CGWindowLevelForKey(.mainMenuWindow), CGWindowLevelForKey(.desktopIconWindow)].map(Int.init)
+        let hides = autohides || !layers.contains { desktop.contains($0.1) }
+        return !hides || dockRevealed(was: was, mouse: NSEvent.mouseLocation, screen: screen, top: top)
+    }
 
     func width(on screen: CGFloat) -> CGFloat { dockWidth(units: units, tile: tile, screen: screen, glass: glass) }
     func top(on screen: CGFloat) -> CGFloat { dockTop(pitch: dockPitch(units: units, tile: tile, screen: screen), glass: glass) }
