@@ -4,10 +4,18 @@ import Town
 /// Shows the town, one art pixel to a point.
 final class TownView: NSView {
     private(set) var town: Town
+    private var previewEnds = Date.distantPast
+    var progress: Growth {
+        didSet {
+            if let data = try? JSONEncoder().encode(progress) { UserDefaults.standard.set(data, forKey: "progress") }
+        }
+    }
 
-    init(width: Int) {
+    init() {
+        let saved = UserDefaults.standard.data(forKey: "progress")
+        progress = saved.flatMap { try? JSONDecoder().decode(Growth.self, from: $0) } ?? Growth()
         let now = TownView.now
-        town = Town(width: width, hour: now.hour, day: now.day, seed: UInt64.random(in: 0...UInt64.max))
+        town = Town(progress: progress, hour: now.hour, day: now.day, seed: UInt64.random(in: 0...UInt64.max))
         super.init(frame: .zero)
         wantsLayer = true
         layer?.magnificationFilter = .nearest
@@ -15,14 +23,21 @@ final class TownView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    private static var now: (hour: Double, day: Int) {
+    static var now: (hour: Double, day: Int) {
         let date = Date(), calendar = Calendar.current
         let time = calendar.dateComponents([.hour, .minute], from: date)
         return (Double(time.hour ?? 12) + Double(time.minute ?? 0) / 60, calendar.ordinality(of: .day, in: .era, for: date) ?? 0)
     }
 
+    /// Shows a finished age for a minute, without changing the real town.
+    func preview(age: Int) {
+        town.progress = progress.imagining(age: age)
+        previewEnds = Date(timeIntervalSinceNow: 60)
+    }
+
     func advance() {
         let now = TownView.now
+        if Date() >= previewEnds { town.progress = progress }
         town.step(hour: now.hour, day: now.day)
         needsDisplay = true
     }
@@ -32,14 +47,14 @@ final class TownView: NSView {
     override func updateLayer() {
         guard let data = CGDataProvider(data: Data(town.pixels()) as CFData) else { return }
         layer?.contents = CGImage(
-            width: town.width, height: townHeight, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: town.width * 4,
+            width: Town.width, height: townHeight, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Town.width * 4,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
             provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
 
-final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     let dock = Dock()
     var panel: NSPanel!
     var town: TownView!
@@ -47,6 +62,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var staged: (version: String, app: URL)?
     var checking = false
     var updateItem: NSMenuItem!
+    let ageItem = NSMenuItem(), coinItem = NSMenuItem(), buildMenu = NSMenu()
     var revealed = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -58,8 +74,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true // nothing to click yet
-        // Sized once, so opening an app does not rebuild the town.
-        town = TownView(width: townWidth(dock: dockFrame(on: NSScreen.screens.first).width))
+        town = TownView()
         panel.contentView = town
         place()
         panel.orderFrontRegardless()
@@ -67,6 +82,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "house", accessibilityDescription: "Docktown")
         let menu = NSMenu()
+        menu.delegate = self
+        menu.addItem(ageItem)
+        menu.addItem(coinItem)
+        buildMenu.autoenablesItems = false
+        menu.addItem(withTitle: "Build", action: nil, keyEquivalent: "").submenu = buildMenu
+        let previews = NSMenu()
+        for (age, name) in Growth.ages.enumerated() {
+            let item = previews.addItem(withTitle: name, action: #selector(preview), keyEquivalent: "")
+            item.target = self
+            item.tag = age
+        }
+        menu.addItem(withTitle: "Preview for a Minute", action: nil, keyEquivalent: "").submenu = previews
+        menu.addItem(.separator())
         for (title, action) in [("Hide Town", #selector(toggle)), ("Move Left", #selector(moveLeft)),
                                 ("Move Right", #selector(moveRight))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
@@ -83,6 +111,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         checkAutomatically()
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkAutomatically() }
 
+        // Timers stop while the Mac sleeps, so only minutes with it on count.
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.town.progress.minute() }
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.place() }
         Timer.scheduledTimer(withTimeInterval: 1 / Double(Town.framesPerSecond), repeats: true) { [weak self] _ in
             // Rests while hidden, covered or on a sleeping screen.
@@ -110,11 +140,37 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             frame.origin.y = screen.frame.minY + (revealed ? dock.height : 0)
         }
         frame.origin.x += townInset
-        frame.size.width = CGFloat(town.town.width)
+        frame.size.width = CGFloat(Town.width)
         if panel.frame != frame {
             panel.setFrame(frame, display: true)
         }
     }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let p = town.progress
+        ageItem.title = p.next.map { "\(p.ageName), \($0.name) in \($0.hours) h" } ?? p.ageName
+        coinItem.title = p.coins == 1 ? "1 coin" : "\(p.coins) coins"
+
+        buildMenu.removeAllItems()
+        func offer(_ title: String, _ price: Int, _ action: Selector, tag: Int = 0) {
+            let item = buildMenu.addItem(withTitle: "\(title) (\(price) coins)", action: action, keyEquivalent: "")
+            item.target = self
+            item.tag = tag
+            item.isEnabled = p.coins >= price
+        }
+        if let price = p.buildingPrice { offer("Next Building Now", price, #selector(build)) }
+        for (i, extra) in Growth.extras.enumerated() where !p.extras.contains(extra.0) { offer(extra.0, extra.1, #selector(buy), tag: i) }
+        if p.garden.count < Growth.gardenSize {
+            buildMenu.addItem(.separator())
+            for (i, flower) in Growth.flowers.enumerated() { offer("Plant a \(flower.0)", Growth.flowerPrice, #selector(plant), tag: i) }
+        }
+        if buildMenu.items.isEmpty { buildMenu.addItem(withTitle: "Everything is built for now", action: nil, keyEquivalent: "").isEnabled = false }
+    }
+
+    @objc func build() { town.progress.build() }
+    @objc func buy(_ item: NSMenuItem) { town.progress.buy(Growth.extras[item.tag].0) }
+    @objc func plant(_ item: NSMenuItem) { town.progress.plant(item.tag, day: TownView.now.day) }
+    @objc func preview(_ item: NSMenuItem) { town.preview(age: item.tag) }
 
     @objc func toggle(_ item: NSMenuItem) {
         if panel.isVisible { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
@@ -193,7 +249,6 @@ func selfTest() {
     precondition(dockWidth(items: 10, tile: 50, screen: 1440) == 600)
     precondition(dockWidth(items: 100, tile: 50, screen: 1440) == 1440)
     precondition(dockWidth(items: 0, tile: 16, screen: 1440) == 200)
-    precondition(townWidth(dock: 900) == 300 && townWidth(dock: 200) == 240 && townWidth(dock: 3000) == 360)
     Town.check()
     let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
     let strip = NSRect(x: 420, y: 0, width: 600, height: stripHeight)

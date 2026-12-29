@@ -53,6 +53,17 @@ extension Canvas {
             ["p": 0xE8607A, "w": 0xFFC4D2, "d": 0xB83E5E], glow: true)
     }
 
+    /// `y` is the row it stands on.
+    mutating func kitten(_ x: Int, _ y: Int, _ fur: Int, face: Int, asleep: Bool, beat: Int) {
+        let rows = asleep ? ["o o  ", "oooo ", "woood"] : beat % 4 < 2 ? ["o o  ", "kok d", "wooo "] : ["o o d", "kok d", "wooo "]
+        art(x, y - 2, rows, ["o": fur, "d": fur, "k": 0x33283F, "w": 0xF9F4F3], flip: face > 0)
+    }
+
+    mutating func butterfly(_ x: Int, _ y: Int, beat: Int) {
+        for i in [0, 2] { dot(x + i, y - beat / 2 % 2, hex(0xF0B850)) }
+        dot(x + 1, y, ink)
+    }
+
     enum CatPose { case nap, sit, walk }
 
     /// `y` is the row the cat rests on.

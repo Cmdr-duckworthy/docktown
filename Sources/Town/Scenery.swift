@@ -1,13 +1,15 @@
 /// Things that stand still. `x` is always the left edge unless noted.
 extension Canvas {
-    mutating func meadow() {
-        let grass = hex(0x8F9150), straw = hex(0xB9A55C)
+    /// Grass, then a dirt path, paving and a road. `age` says which, column by column.
+    mutating func street(age: (Int) -> Int) {
+        let surfaces = [(0x8F9150, 0xA7995A), (0xCFA58A, 0xB9906F), (0xA89AA8, 0x958799), (0x7C7690, 0x8A839A)]
         for x in 0..<width {
+            let age = age(x), (main, other) = surfaces[age]
             for y in ground..<townHeight {
                 // Slopes away at both ends instead of stopping dead.
                 guard min(x, width - 1 - x) >= townHeight - 1 - y else { continue }
-                let patch = (x / 23) % 2 == 0 ? 0.35 : 0.65
-                dot(x, y, y == townHeight - 1 ? dark(grass, 0.7) : dither(x, y, patch) ? mix(grass, straw, 0.6) : grass)
+                let c = age == 3 && y > ground ? hex(0x4E4A66) : dither(x, y, (x / 23) % 2 == 0 ? 0.35 : 0.65) ? hex(other) : hex(main)
+                dot(x, y, y == townHeight - 1 ? dark(c, 0.7) : age == 1 && y == ground ? mix(c, hex(0x8F9150), 0.6) : c)
             }
         }
     }

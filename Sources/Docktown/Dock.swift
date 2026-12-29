@@ -6,9 +6,6 @@ let stripHeight = CGFloat(townHeight)
 /// Clear of the Dock's rounded corner.
 let townInset: CGFloat = 24
 
-/// About a third of the Dock, within the sizes the town is drawn for.
-func townWidth(dock: CGFloat) -> Int { min(360, max(240, Int(dock / 3))) }
-
 // shortcut: macOS has no public API for the Dock's size, so it is estimated from the Dock's settings
 // and nudged from the menu. Read it through Accessibility if the estimate is not good enough.
 func dockWidth(items: Int, tile: CGFloat, screen: CGFloat) -> CGFloat {

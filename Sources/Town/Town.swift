@@ -1,55 +1,88 @@
-/// The cave camp: seven people and a cat, living by the Mac's clock.
-/// Call `step` for every frame and `pixels` to see it.
+/// The town and everyone in it, living by the Mac's clock.
+/// Set `progress`, call `step` for every frame and `pixels` to see it.
 public struct Town {
     public static let framesPerSecond = 8
-    public let width: Int
+    public static let width = 300
+    public var progress: Growth
 
     private enum Doing { case walking, idle, sitting, asleep }
 
     private struct Villager {
-        var look: Look
-        var home: Int, seat: Int // where they sleep, and where they sit in the evening
-        var early: Double // some get up, and turn in, before others
         var x: Int, target: Int
         var face = 1, wait = 0, heart = 0
         var doing = Doing.idle
     }
 
+    private struct Kitten {
+        var x: Int, target: Int
+        var face = 1, wait = 0
+    }
+
     private var people: [Villager] = []
     private var cat = (x: 0, up: 0, face: 1, moving: false, napping: false)
+    private var kittens: [Kitten] = []
     private var beat = 0
-    private var hour = 12.0, day = 0
+    private var hour: Double, day: Int
     private var dice: Dice
+    private var shown: Int // plots rebuilt so far, as drawn
+    private var works = 0 // frames left on the newest building's scaffolding
 
-    // Where things stand. Planned on a strip 300 wide and spread out to fit.
-    private func spot(_ x: Int) -> Int { x * width / 300 }
-    private var caveX: Int { spot(14) }
-    private var fireX: Int { spot(108) }
-    private var tents: [Int] { [spot(136), spot(196)] }
-    private var rackX: Int { spot(212) }
+    private let width = Town.width, middle = 108 // the fire, later the fountain
 
-    public init(width: Int, hour: Double, day: Int, seed: UInt64 = 1) {
-        self.width = width
+    public init(progress: Growth, hour: Double, day: Int, seed: UInt64 = 1) {
+        self.progress = progress
         self.hour = hour
         self.day = day
+        shown = progress.built
         dice = Dice(state: seed)
-        let fur = hex(0xA8683C), hide = hex(0x7A5236), tan = hex(0xB98A5E)
-        let skin = [0xE8B48C, 0xC98C61, 0x8A5A3C, 0x5E3A28].map(hex)
-        let cave = caveX + 12, near = tents[0] + 4, far = tents[1] + 4
-        func add(_ look: Look, _ home: Int, _ seat: Int, _ early: Double) {
-            people.append(Villager(look: look, home: home, seat: fireX + seat, early: early, x: home, target: home))
-        }
-        // The couple come first and always go together. His blue and her pink stay with them through the ages.
-        // shortcut: placeholder looks, change them here once Mitch says what the two of them look like
-        add(Look(wear: hex(0x4D7792), skin: skin[0], hair: ink), near, -18, 0)
-        add(Look(wear: hex(0xE8607A), skin: skin[0], hair: hex(0x6B4030), long: true, flower: true), near, -13, 0)
-        add(Look(wear: fur, skin: skin[2], hair: ink, spear: true), cave, 6, 0.4)
-        add(Look(wear: tan, skin: skin[1], hair: hex(0x5B393F), long: true), cave, 11, 0.2)
-        add(Look(wear: fur, skin: skin[2], hair: ink, kid: true), cave, 16, 0.7)
-        add(Look(wear: hide, skin: skin[3], hair: ink), far, -8, 0.1)
-        add(Look(wear: tan, skin: skin[0], hair: hex(0xDBD2D0)), far, -25, 0.5)
         // Let them live a couple of minutes unseen, so the town is already busy when it appears.
         for _ in 0..<1200 { step(hour: hour, day: day) }
+        works = 0
+    }
+
+    // MARK: Growing
+
+    /// The order plots are rebuilt in, the same in every age.
+    private static let order = [2, 4, 0, 5, 3, 1]
+
+    private func age(ofPlot plot: Int) -> Int {
+        let place = Town.order.firstIndex(of: plot)!
+        return shown / Growth.plots + (place < shown % Growth.plots ? 1 : 0)
+    }
+
+    /// The age people dress for: it turns halfway through the building work.
+    private var era: Int { (shown + Growth.plots / 2) / Growth.plots }
+
+    // MARK: Who is who
+
+    private static let headcount = [7, 10, 16, 20]
+    private func isKid(_ i: Int) -> Bool { [4, 9, 15].contains(i) }
+
+    private func look(_ i: Int) -> Look {
+        // The couple come first and always go together. His blue and her pink stay with them through the ages.
+        // shortcut: placeholder looks, change them here once Mitch says what the two of them look like
+        if i == 0 { return Look(wear: hex(0x4D7792), skin: hex(0xE8B48C), hair: ink) }
+        if i == 1 { return Look(wear: hex(0xE8607A), skin: hex(0xE8B48C), hair: hex(0x6B4030), long: true, flower: true) }
+        let skins = [0x8A5A3C, 0xC98C61, 0x8A5A3C, 0x5E3A28, 0xE8B48C], hairs = [0x33283F, 0x5B393F, 0x33283F, 0x33283F, 0xDBD2D0]
+        let furs = [0xA8683C, 0xB98A5E, 0xA8683C, 0x7A5236, 0xB98A5E]
+        let clothes = [0xD9482F, 0xF0B850, 0xF4F1E4, 0x7D9A5A, 0xCF8F78, 0x7CC7C4, 0x9A2C34]
+        let n = (i - 2) % 5
+        return Look(wear: hex(era == 0 ? furs[n] : clothes[(i * 3) % 7]), skin: hex(skins[n]), hair: hex(hairs[(i - 2 + (i - 2) / 5) % 5]),
+                    kid: isKid(i), long: n == 1, spear: i == 2 && era == 0)
+    }
+
+    private func home(_ i: Int) -> Int {
+        let plot = i < 2 ? 2 : i < 5 ? 0 : i < 7 ? 4 : [5, 1, 3][i % 3]
+        return [26, 58, 140, 170, 196, 264][plot]
+    }
+
+    /// Some get up, and turn in, before others.
+    private func early(_ i: Int) -> Double { i < 2 ? 0 : Double(i * 7 % 10) / 10 }
+
+    /// Places round the fire. In the town and city only the couple sit, on their bench.
+    private func seat(_ i: Int) -> Int? {
+        let seats = [-18, -13, 6, 11, 16, -8, -25, -31, -36, -41]
+        return i < (era < 2 ? seats.count : 2) ? middle + seats[i] : nil
     }
 
     // MARK: Living
@@ -58,26 +91,40 @@ public struct Town {
         self.hour = hour
         self.day = day
         beat += 1
+        works = max(0, works - 1)
+        if progress.built < shown || progress.built > shown + 1 {
+            shown = progress.built // a preview, or a preview ending
+            works = 0
+        } else if progress.built > shown && works == 0 {
+            shown += 1
+            works = 20 * Town.framesPerSecond
+        }
+        let count = Town.headcount[era]
+        if people.count > count { people.removeLast(people.count - count) }
+        while people.count < count { // newcomers start from home
+            people.append(Villager(x: home(people.count), target: home(people.count)))
+        }
+
         for i in people.indices where i != 1 { move(i) }
         // She keeps pace beside him, hand in hand.
-        people[1].x = people[0].x + 5
-        people[1].face = people[0].face
-        people[1].doing = people[0].doing
-        people[1].heart = people[0].heart
+        people[1] = people[0]
+        people[1].x += 5
         meet()
         moveCat()
+        moveKittens()
     }
 
-    private func inBed(_ p: Villager) -> Bool { hour >= 22.5 - p.early || hour < 6.5 - p.early }
-    private func atFire(_ p: Villager) -> Bool { !inBed(p) && hour >= 18 - p.early }
+    private func inBed(_ i: Int) -> Bool { hour >= 22.5 - early(i) || hour < 6.5 - early(i) }
+    /// Someone minds the fire all night; later on, a few people are always about.
+    private func isUpLate(_ i: Int) -> Bool { era < 2 ? i == 2 : i % 5 == 2 }
 
     private mutating func move(_ i: Int) {
         var p = people[i]
         defer { people[i] = p }
         p.heart = max(0, p.heart - 1)
         p.wait = max(0, p.wait - 1)
-        let watch = i == 2 // someone minds the fire all night
-        let goal = inBed(p) && !watch ? p.home : inBed(p) || atFire(p) ? p.seat : nil
+        let sleeps = inBed(i) && !isUpLate(i)
+        let goal = sleeps ? home(i) : inBed(i) || hour >= 18 - early(i) ? seat(i) : nil
 
         if let goal {
             p.target = goal
@@ -89,16 +136,16 @@ public struct Town {
         if p.x != p.target && p.wait == 0 {
             p.doing = .walking
             p.face = p.target > p.x ? 1 : -1
-            if p.look.kid || beat % 2 == 0 { p.x += p.face }
+            if isKid(i) || beat % 2 == 0 { p.x += p.face }
             return
         }
         if goal != nil {
-            p.doing = goal == p.home ? .asleep : .sitting
-            p.face = p.x < fireX ? 1 : -1
+            p.doing = sleeps ? .asleep : .sitting
+            p.face = p.x < middle ? 1 : -1
             if i == 0 && p.doing == .sitting && p.heart == 0 && Int.random(in: 0..<400, using: &dice) == 0 { p.heart = 24 }
         } else if p.doing == .walking {
             p.doing = .idle
-            p.wait = Int.random(in: 16...(p.look.kid ? 32 : 90), using: &dice)
+            p.wait = Int.random(in: 16...(isKid(i) ? 32 : 90), using: &dice)
             if i == 0 && Int.random(in: 0..<3, using: &dice) == 0 { p.heart = 24 }
         } else if p.wait == 0 {
             p.target = Int.random(in: 8...(width - 16), using: &dice)
@@ -111,7 +158,7 @@ public struct Town {
             for b in people.indices.dropFirst(a + 1) {
                 guard people[a].doing == .walking, people[b].doing == .walking, abs(people[a].x - people[b].x) == 6,
                       people[a].face != people[b].face, (people[b].x > people[a].x) == (people[a].face > 0),
-                      !inBed(people[a]), !inBed(people[b]), !atFire(people[a]), !atFire(people[b]) else { continue }
+                      hour >= 7, hour < 17, Int.random(in: 0..<(era + 1), using: &dice) == 0 else { continue }
                 for i in [a, b] {
                     people[i].doing = .idle
                     people[i].wait = 32
@@ -121,10 +168,10 @@ public struct Town {
         }
     }
 
-    /// By day the cat naps somewhere new each day; at night it curls up by the fire.
+    /// By day the cat naps on a different roof each day; at night it curls up in the middle of town.
     private mutating func moveCat() {
-        let spots = [(caveX + 10, Canvas.caveRoof(14)), (rackX, 6), (spot(180), 0)]
-        let (x, up) = hour >= 9 && hour < 17 ? spots[day % spots.count] : (fireX + 21, 0)
+        let plot = day % 3
+        let (x, up) = hour >= 9 && hour < 17 ? Canvas.perches[plot][age(ofPlot: [0, 4, 5][plot])] : (middle + 21, 0)
         cat.napping = false
         cat.moving = cat.x != x || cat.up != up
         if cat.x != x {
@@ -134,8 +181,28 @@ public struct Town {
         } else if cat.up != up {
             cat.up += up > cat.up ? 1 : -1
         } else {
-            cat.napping = !(hour >= 17 && hour < 21) && hour >= 1 // sits up while people are at the fire
-            cat.face = up == 0 && x > fireX ? -1 : 1
+            cat.napping = !(hour >= 17 && hour < 21) && hour >= 1 // sits up while people are about in the evening
+            cat.face = up == 0 && x > middle ? -1 : 1
+        }
+    }
+
+    private var kittensSleep: Bool { hour >= 20 || hour < 7 }
+
+    private mutating func moveKittens() {
+        guard era > 0 else { return kittens = [] }
+        if kittens.isEmpty { kittens = (0..<3).map { Kitten(x: 60 + $0 * 70, target: 60 + $0 * 70) } }
+        for i in kittens.indices {
+            var k = kittens[i]
+            k.wait = max(0, k.wait - 1)
+            if kittensSleep { k.target = middle + [-46, 14, 31][i]; k.wait = 0 }
+            if k.x != k.target && k.wait == 0 {
+                k.face = k.target > k.x ? 1 : -1
+                if beat % 4 != 0 { k.x += k.face }
+                if k.x == k.target { k.wait = Int.random(in: 20...80, using: &dice) }
+            } else if k.wait == 0 && !kittensSleep {
+                k.target = min(width - 14, max(8, k.x + Int.random(in: -50...50, using: &dice)))
+            }
+            kittens[i] = k
         }
     }
 
@@ -149,31 +216,45 @@ public struct Town {
     /// `width` x `townHeight` pixels of premultiplied RGBA, top row first.
     public func pixels() -> [UInt8] {
         let night = Town.night(hour), cosy = hour >= 17 || hour < 6.5
+        let on = night == 0 ? 0 : hour >= 17 && hour < 23 ? 0.85 : era == 3 ? 0.35 : 0.12 // lit windows
+        let ages = (0..<Growth.plots).map(age(ofPlot:))
         var c = Canvas(width: width)
-        c.meadow()
-        for (x, size) in [(168, 7), (232, 5), (75, 4)] { c.tree(spot(x), size: size, far: true) }
-        for (x, size) in [(66, 6), (240, 7), (284, 6)] { c.tree(spot(x), size: size) }
-        c.cave(caveX)
-        for x in tents { c.tent(x) }
-        c.dryingRack(rackX)
-        c.stones(spot(150))
-        c.stones(spot(262))
-        for (x, color) in [(56, 0xF0B850), (90, 0xF4F1E4), (157, 0xE8607A), (186, 0xF0B850), (228, 0xF4F1E4), (252, 0xE8607A), (274, 0xF0B850)] {
-            c.flower(spot(x), color)
+        c.street { x in Canvas.plots.firstIndex { x >= $0.x - 10 && x < $0.x + $0.w + 8 }.map { ages[$0] } ?? era }
+        for (plot, age) in ages.enumerated() { c.behind(plot, age: age, on: on) }
+        c.tree(227, size: 5, far: true)
+        for (plot, age) in ages.enumerated() { c.plot(plot, age: age, on: on, hour: hour, beat: beat) }
+        if works > 0 {
+            let site = Canvas.plots[Town.order[(shown - 1) % Growth.plots]]
+            c.scaffold(site.x, site.w, beat: beat)
         }
-        c.smoke(fireX + 1, ground - (cosy ? 9 : 4), beat: beat)
+        if era == 0 {
+            for (x, color) in [(56, 0xF0B850), (90, 0xF4F1E4), (157, 0xE8607A), (186, 0xF0B850), (274, 0xF0B850)] { c.flower(x, color) }
+        }
+        drawGarden(&c)
+        if progress.extras.contains("Bunting") { c.bunting(84, 131) }
+        if progress.extras.contains("Lamp Posts") { for x in [49, 85, 131, 187, 255] { c.lampPost(x, on: cosy) } }
+        if progress.extras.contains("Bench") || era >= 2 { c.bench(middle - 20) }
+        if era >= 2 { c.fountain(middle + 4, beat: beat) } else { c.smoke(middle + 1, ground - (cosy ? 9 : 4), beat: beat) }
 
         for (i, p) in people.enumerated().reversed() where p.doing != .asleep {
             let pose: Pose = p.doing == .sitting ? .sit : p.doing == .walking && beat % 4 < 2 ? .stride : .stand
-            c.person(p.x, p.look, face: p.face, pose: pose)
+            c.person(p.x, look(i), face: p.face, pose: pose)
             if i == 0 { // holding hands
-                c.dot(p.x + 3, ground - 3, p.look.skin)
-                if p.face < 0 { c.dot(p.x + 4, ground - 3, p.look.skin) }
+                c.dot(p.x + 3, ground - 3, look(0).skin)
+                if p.face < 0 { c.dot(p.x + 4, ground - 3, look(0).skin) }
             }
         }
+        for (i, k) in kittens.enumerated() {
+            let running = k.wait == 0 && k.x != k.target
+            c.kitten(k.x, ground - 1 - (running && beat % 4 < 2 ? 1 : 0), [0xE0903C, 0x8F8A94, 0xF3D9B0][i], face: k.face, asleep: kittensSleep && !running, beat: beat)
+            if i == 0 && running && !kittensSleep { c.butterfly(k.x + (k.face > 0 ? 8 : -5), ground - 8 - beat / 3 % 3, beat: beat) }
+        }
         c.cat(cat.x, ground - 1 - cat.up, cat.moving ? .walk : cat.napping ? .nap : .sit, face: cat.face, beat: beat)
-        c.grade(night: night, hearth: fireX, reach: 60)
-        c.fire(fireX, size: cosy ? 1 : 0, beat: beat)
+        if era == 3 {
+            for (i, color) in [0xD9482F, 0xF0B850, 0xF4F1E4].enumerated() { c.car((beat + i * 190) % 640 - 20, color) }
+        }
+        c.grade(night: night, hearth: middle, reach: era < 2 ? 60 : 110)
+        if era < 2 { c.fire(middle, size: cosy ? 1 : 0, beat: beat) }
         for (i, p) in people.enumerated() where p.heart > 0 && i != 1 && p.doing != .asleep {
             c.heart(p.x + (i == 0 ? 2 : 3), ground - 11 - (24 - p.heart) / 8, big: i == 0)
         }
@@ -183,12 +264,24 @@ public struct Town {
         return c.pixels(tint: sky, strength: 0.2 + 0.14 * night)
     }
 
+    private func drawGarden(_ c: inout Canvas) {
+        guard !progress.garden.isEmpty else { return }
+        for i in 0..<25 { c.dot(230 + i, ground, i % 3 == 0 ? hex(0x78605B) : wood) }
+        for x in [229, 255] { c.dot(x, ground - 1, hex(0xF4F1E4)); c.dot(x, ground - 2, hex(0xF4F1E4)) }
+        for (i, f) in progress.garden.enumerated() {
+            c.planted(232 + i * 3, Growth.flowers[f.kind].1, days: max(0, day - f.planted))
+        }
+    }
+
     // MARK: Checking
 
-    /// Lives through two days at several widths and stops the program if anything goes wrong.
+    /// Lives through two days in every age and stops the program if anything goes wrong.
     public static func check() {
-        for width in [240, 300, 360] {
-            var town = Town(width: width, hour: 12, day: 0)
+        Growth.check()
+        precondition(night(12) == 0 && night(0) == 1 && night(23) == 1 && night(6.5) == 0)
+        for age in 0..<4 {
+            var town = Town(progress: Growth().imagining(age: age), hour: 12, day: 0)
+            precondition(town.people.count == headcount[age] && town.kittens.count == (age > 0 ? 3 : 0))
             var travelled = 0
             for frame in 0..<48_000 {
                 let hour = Double(frame) / 1000, before = town.people[0].x
@@ -197,16 +290,24 @@ public struct Town {
                 precondition(town.people.allSatisfy { $0.x >= 4 && $0.x + 4 < width }, "someone left the town")
                 precondition(town.cat.x >= 0 && town.cat.x + 10 < width && town.cat.up >= 0, "the cat left the town")
                 precondition(town.people[1].x == town.people[0].x + 5, "the couple were parted")
+                let asleep = town.people.filter { $0.doing == .asleep }.count
                 switch frame % 24_000 {
-                case 3_000: precondition(town.people.filter { $0.doing == .asleep }.count == 6, "everyone but the watch sleeps")
+                case 3_000: precondition(asleep == town.people.count - town.people.indices.filter(town.isUpLate).count, "only a few are up at night")
                 case 12_000: precondition(!town.people.contains { $0.doing == .asleep || $0.doing == .sitting }, "nobody idles by day")
-                case 20_000: precondition(town.people.allSatisfy { $0.doing == .sitting }, "evenings are at the fire")
+                case 20_000: precondition(town.people.filter { $0.doing == .sitting }.count == [7, 10, 2, 2][age], "evenings are spent together")
                 default: break
                 }
-                if frame % 500 == 0 { precondition(town.pixels().count == width * townHeight * 4) }
+                if frame % 1000 == 0 { precondition(town.pixels().count == width * townHeight * 4) }
             }
             precondition(travelled > 500, "nobody walks")
         }
-        precondition(night(12) == 0 && night(0) == 1 && night(23) == 1 && night(6.5) == 0)
+        // A new building gets scaffolding for a while, and only one goes up at a time.
+        var town = Town(progress: Growth(), hour: 12, day: 0)
+        town.progress.built = 1
+        town.step(hour: 12, day: 0)
+        precondition(town.shown == 1 && town.works > 0 && town.age(ofPlot: 2) == 1 && town.age(ofPlot: 1) == 0)
+        town.progress.built = 2
+        for _ in 0..<200 { town.step(hour: 12, day: 0) }
+        precondition(town.shown == 2 && town.works > 0)
     }
 }
