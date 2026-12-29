@@ -25,6 +25,8 @@ cat > "$plist" <<PLIST
 <key>CFBundleVersion</key><string>$VERSION</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>The town throws a party on every birthday in your calendar. It only looks for birthdays, and nothing leaves your Mac.</string>
+<key>NSCalendarsUsageDescription</key><string>The town throws a party on every birthday in your calendar. It only looks for birthdays, and nothing leaves your Mac.</string>
 </dict></plist>
 PLIST
 # Ad-hoc signature: there is no paid Apple Developer account.

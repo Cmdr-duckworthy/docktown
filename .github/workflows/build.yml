@@ -6,6 +6,11 @@ on:
     paths: [VERSION, Package.swift, "Sources/**", "scripts/**", .github/workflows/build.yml]
   workflow_dispatch:
 
+# One at a time, so an older release can never be published after a newer one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-15-intel # arm64 runners are often unavailable

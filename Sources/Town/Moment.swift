@@ -7,9 +7,18 @@ public struct Moment {
     /// 0 is the first day of spring, 1 summer, 2 autumn, 3 winter.
     public var season: Double
     public var event: Event?
+    /// Nothing else gets in the way of a celebration, except snow.
+    public var occasions: Set<Occasion> = [] {
+        didSet { if !occasions.isEmpty && event != .snowfall { event = nil } }
+    }
 
     public init(hour: Double, day: Int, season: Double, event: Event?) {
         (self.hour, self.day, self.season, self.event) = (hour, day, season, event)
+    }
+
+    init(hour: Double, season: Double, _ occasion: Occasion) {
+        self.init(hour: hour, day: 0, season: season, event: nil)
+        occasions = [occasion]
     }
 
     /// `dayOfYear` starts at 1. The look changes a little each week.
@@ -30,6 +39,13 @@ public struct Moment {
         ("Picnic", Moment(hour: 12.5, day: 2, season: 1.2, event: .picnic)),
         ("Lantern Night", Moment(hour: 20, day: 0, season: 1.5, event: .lanterns)),
         ("Stargazing", Moment(hour: 21, day: 1, season: 1.5, event: .stars)),
+        ("Birthday", Moment(hour: 13, season: 1.2, .birthday)),
+        ("New Year's Eve", Moment(hour: 23.95, season: 1.3, .newYearsEve)),
+        ("Chinese New Year", Moment(hour: 19, season: 1.7, .lunarNewYear)),
+        ("Easter", Moment(hour: 9, season: 0.4, .easter)),
+        ("Halloween", Moment(hour: 19, season: 2.6, .halloween)),
+        ("Summer Christmas", Moment(hour: 17.6, season: 1.3, .christmas)),
+        ("Winter Christmas", Moment(hour: 19, season: 3.3, .christmas)),
     ]
 
     /// The weather is made up; most of the time nothing special is on.

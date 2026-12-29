@@ -6,12 +6,14 @@ Its people start out as cavemen in a camp on the left of the Dock. While your Ma
 
 Seasons follow the half of the world your Mac's time zone is in and change a little each week. Some days bring rain, a picnic, a snowball or water fight, stargazing or a lantern night. The weather is made up.
 
+The town also celebrates New Year, Chinese New Year, Easter, Halloween, Christmas and the national day of some countries, going by your time zone. It throws a party on every birthday in your Mac's calendar, if you allow it to look, and on any you add under Birthdays in the menu. Nothing it reads leaves your Mac. macOS may ask again after an update.
+
 ## Install
 
 1. Download `Docktown.dmg` from the [latest release](https://github.com/Cmdr-duckworthy/docktown/releases/latest), open it and drag Docktown onto Applications.
 2. Open it from Applications. macOS will refuse the first time: go to System Settings > Privacy & Security and choose **Open Anyway**.
 
-Look for the house in the menu bar. The town earns a coin a minute, to spend there on buildings, decorations and flowers for the garden. Flowers take about six weeks of real days to reach full bloom. **Preview for a Minute** shows a later age, a season or a special evening without changing your town. If the town does not start at the left end of your Dock, use Move Left or Move Right.
+Look for the house in the menu bar. The town earns a coin a minute, to spend there on buildings, decorations and flowers for the garden. Flowers take about six weeks of real days to reach full bloom. **Preview for a Minute** shows a later age, a season, a holiday or a special evening without changing your town. If the town does not start at the left end of your Dock, use Move Left or Move Right.
 
 ## Updates
 
