@@ -1,0 +1,42 @@
+name: Probe the Dock
+on: pull_request
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sw_vers -productVersion
+          cat > /tmp/p.swift <<'S'
+          import AppKit
+          func dump(_ label: String) {
+            print("==", label)
+            for s in NSScreen.screens { print("screen", s.frame, "visible", s.visibleFrame) }
+            let d = UserDefaults(suiteName: "com.apple.dock")!
+            print("tilesize", d.object(forKey: "tilesize") ?? "nil", "recents", d.object(forKey: "show-recents") ?? "nil", "apps", (d.array(forKey: "persistent-apps") ?? []).count, "others", (d.array(forKey: "persistent-others") ?? []).count, "recent", (d.array(forKey: "recent-apps") ?? []).count)
+            for case let t as [String: Any] in d.array(forKey: "persistent-apps") ?? [] { print("  tile", t["tile-type"] ?? "", (t["tile-data"] as? [String: Any])?["bundle-identifier"] ?? "NO ID") }
+            print("running", NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map { $0.bundleIdentifier ?? "none" })
+            for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [] where (w["kCGWindowOwnerName"] as? String) == "Dock" { print("win", w["kCGWindowLayer"]!, w["kCGWindowBounds"]!, w["kCGWindowAlpha"]!, w["kCGWindowIsOnscreen"] ?? "off") }
+            print("trusted", AXIsProcessTrusted())
+            let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first!
+            var kids: CFTypeRef?
+            print("ax", AXUIElementCopyAttributeValue(AXUIElementCreateApplication(dock.processIdentifier), "AXChildren" as CFString, &kids).rawValue)
+            for k in kids as? [AXUIElement] ?? [] {
+              var f: CFTypeRef?; AXUIElementCopyAttributeValue(k, "AXFrame" as CFString, &f); print("list", f as Any)
+              var i: CFTypeRef?; AXUIElementCopyAttributeValue(k, "AXChildren" as CFString, &i)
+              for c in i as? [AXUIElement] ?? [] { var g: CFTypeRef?, t: CFTypeRef?, r: CFTypeRef?; AXUIElementCopyAttributeValue(c, "AXFrame" as CFString, &g); AXUIElementCopyAttributeValue(c, "AXTitle" as CFString, &t); AXUIElementCopyAttributeValue(c, "AXSubrole" as CFString, &r); print("  item", t ?? "-" as CFString, r ?? "-" as CFString, g as Any) }
+            }
+          }
+          dump("now")
+          S
+          swiftc -o /tmp/p /tmp/p.swift && /tmp/p
+          osascript -e 'tell application "System Events" to tell process "Dock" to get {position, size} of list 1' || true
+          osascript -e 'tell application "System Events" to tell process "Dock" to get {name, position, size} of every UI element of list 1' || true
+          defaults write com.apple.dock tilesize -int 48; killall Dock; sleep 5; echo TILE48; /tmp/p
+          osascript -e 'tell application "System Events" to tell process "Dock" to get {position, size} of list 1' || true
+          osascript -e 'tell application "System Events" to tell process "Dock" to get {name, position, size} of every UI element of list 1' || true
