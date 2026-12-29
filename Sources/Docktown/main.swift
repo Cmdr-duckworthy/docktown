@@ -1,20 +1,48 @@
 import AppKit
+import Town
 
-/// Placeholder for the town: a strip of grass and an outline, so the position can be checked by eye.
-final class StripView: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.systemGreen.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: 8).fill()
-        let outline = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1))
-        outline.setLineDash([6, 4], count: 2, phase: 0)
-        NSColor.systemGreen.withAlphaComponent(0.6).setStroke()
-        outline.stroke()
+/// Shows the town, one art pixel to a point.
+final class TownView: NSView {
+    private(set) var town: Town
+
+    init(width: Int) {
+        let now = TownView.now
+        town = Town(width: width, hour: now.hour, day: now.day, seed: UInt64.random(in: 0...UInt64.max))
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.magnificationFilter = .nearest
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private static var now: (hour: Double, day: Int) {
+        let date = Date(), calendar = Calendar.current
+        let time = calendar.dateComponents([.hour, .minute], from: date)
+        return (Double(time.hour ?? 12) + Double(time.minute ?? 0) / 60, calendar.ordinality(of: .day, in: .era, for: date) ?? 0)
+    }
+
+    func advance() {
+        let now = TownView.now
+        town.step(hour: now.hour, day: now.day)
+        needsDisplay = true
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        guard let data = CGDataProvider(data: Data(town.pixels()) as CFData) else { return }
+        layer?.contents = CGImage(
+            width: town.width, height: townHeight, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: town.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
 
 final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let dock = Dock()
     var panel: NSPanel!
+    var town: TownView!
     var statusItem: NSStatusItem!
     var staged: (version: String, app: URL)?
     var checking = false
@@ -30,15 +58,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true // nothing to click yet
-        panel.contentView = StripView()
+        // Sized once, so opening an app does not rebuild the town.
+        town = TownView(width: townWidth(dock: dockFrame(on: NSScreen.screens.first).width))
+        panel.contentView = town
         place()
         panel.orderFrontRegardless()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "house", accessibilityDescription: "Docktown")
         let menu = NSMenu()
-        for (title, action) in [("Hide Town", #selector(toggle)), ("Wider", #selector(wider)),
-                                ("Narrower", #selector(narrower))] {
+        for (title, action) in [("Hide Town", #selector(toggle)), ("Move Left", #selector(moveLeft)),
+                                ("Move Right", #selector(moveRight))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         menu.addItem(.separator())
@@ -54,20 +84,33 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkAutomatically() }
 
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.place() }
+        Timer.scheduledTimer(withTimeInterval: 1 / Double(Town.framesPerSecond), repeats: true) { [weak self] _ in
+            // Rests while hidden, covered or on a sleeping screen.
+            guard let self, self.panel.occlusionState.contains(.visible) else { return }
+            self.town.advance()
+        }
+    }
+
+    /// Where the Dock should be, as tall as the town.
+    func dockFrame(on screen: NSScreen?) -> NSRect {
+        guard let screen else { return .zero }
+        let nudge = UserDefaults.standard.double(forKey: "widthNudge")
+        let width = min(screen.frame.width, max(200, dockWidth(items: dock.itemCount, tile: dock.tile, screen: screen.frame.width) + nudge))
+        return NSRect(x: screen.frame.midX - width / 2, y: screen.visibleFrame.minY, width: width, height: stripHeight)
     }
 
     func place() {
         // The screen with a visible Dock, otherwise the primary one.
         guard let screen = NSScreen.screens.first(where: { $0.visibleFrame.minY > $0.frame.minY })
                 ?? NSScreen.screens.first else { return }
-        let nudge = UserDefaults.standard.double(forKey: "widthNudge")
-        let width = min(screen.frame.width, max(200, dockWidth(items: dock.itemCount, tile: dock.tile, screen: screen.frame.width) + nudge))
-        var frame = NSRect(x: screen.frame.midX - width / 2, y: screen.visibleFrame.minY, width: width, height: stripHeight)
+        var frame = dockFrame(on: screen)
         if dock.autohides && dock.atBottom {
             revealed = dockRevealed(was: revealed, mouse: NSEvent.mouseLocation, screen: screen.frame,
                                     strip: frame, dockHeight: dock.height)
             frame.origin.y = screen.frame.minY + (revealed ? dock.height : 0)
         }
+        frame.origin.x += townInset
+        frame.size.width = CGFloat(town.town.width)
         if panel.frame != frame {
             panel.setFrame(frame, display: true)
         }
@@ -84,8 +127,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         place()
     }
 
-    @objc func wider() { nudge(by: 20) }
-    @objc func narrower() { nudge(by: -20) }
+    // The Dock is centred, so a wider guess starts further left.
+    @objc func moveLeft() { nudge(by: 10) }
+    @objc func moveRight() { nudge(by: -10) }
+
     func checkAutomatically() {
         if UserDefaults.standard.bool(forKey: "automaticUpdates") { check(tellMe: false) }
     }
@@ -148,6 +193,8 @@ func selfTest() {
     precondition(dockWidth(items: 10, tile: 50, screen: 1440) == 600)
     precondition(dockWidth(items: 100, tile: 50, screen: 1440) == 1440)
     precondition(dockWidth(items: 0, tile: 16, screen: 1440) == 200)
+    precondition(townWidth(dock: 900) == 300 && townWidth(dock: 200) == 240 && townWidth(dock: 3000) == 360)
+    Town.check()
     let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
     let strip = NSRect(x: 420, y: 0, width: 600, height: stripHeight)
     func revealed(_ was: Bool, _ x: CGFloat, _ y: CGFloat) -> Bool {
