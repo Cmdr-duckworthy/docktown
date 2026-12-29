@@ -1,5 +1,6 @@
 // Writes the town as raw RGBA, 300 x 36, so it can be looked at without a Mac:
 //   swift run preview 40 2:12 9:19.5:3.4:stars > town.rgba     (frames each, then plots built : hour : season : event)
+//   swift run preview 40 18:0:Halloween              (or the name of a preview)
 import Foundation
 import Town
 
@@ -7,7 +8,8 @@ Town.check()
 let frames = CommandLine.arguments.dropFirst().first.flatMap(Int.init) ?? 0
 for scene in CommandLine.arguments.dropFirst(2) {
     let fields = scene.split(separator: ":").map(String.init), parts = fields.compactMap(Double.init)
-    let now = Moment(hour: parts[1], day: 50, season: parts.count > 2 ? parts[2] : 1.5, event: fields.last.flatMap(Moment.Event.init))
+    let named = Moment.previews.first { $0.name == fields.last }?.moment
+    let now = named ?? Moment(hour: parts[1], day: 50, season: parts.count > 2 ? parts[2] : 1.5, event: fields.last.flatMap(Moment.Event.init))
     var progress = Growth()
     progress.built = Int(parts[0])
     progress.coins = 1000

@@ -1,9 +1,11 @@
 import AppKit
+import EventKit
 import Town
 
 /// Shows the town, one art pixel to a point.
 final class TownView: NSView {
     private(set) var town: Town
+    var occasions: Set<Occasion> = []
     private var preview: (town: Town, now: Moment?, ends: Date)?
     var progress: Growth {
         didSet {
@@ -37,7 +39,8 @@ final class TownView: NSView {
     }
 
     func advance() {
-        let now = TownView.now
+        var now = TownView.now
+        now.occasions = occasions
         if let ends = preview?.ends, Date() >= ends { preview = nil }
         if preview != nil {
             preview!.town.step(preview!.now ?? now)
@@ -68,7 +71,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     var staged: (version: String, app: URL)?
     var checking = false
     var updateItem: NSMenuItem!
-    let ageItem = NSMenuItem(), coinItem = NSMenuItem(), buildMenu = NSMenu()
+    let ageItem = NSMenuItem(), coinItem = NSMenuItem(), todayItem = NSMenuItem(), buildMenu = NSMenu(), birthdayMenu = NSMenu()
+    let birthdays = Birthdays()
     var revealed = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -91,6 +95,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         menu.delegate = self
         menu.addItem(ageItem)
         menu.addItem(coinItem)
+        menu.addItem(todayItem)
         buildMenu.autoenablesItems = false
         menu.addItem(withTitle: "Build", action: nil, keyEquivalent: "").submenu = buildMenu
         let previews = NSMenu()
@@ -105,6 +110,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             item.target = self
             item.tag = i
         }
+        menu.addItem(withTitle: "Birthdays", action: nil, keyEquivalent: "").submenu = birthdayMenu
         menu.addItem(withTitle: "Preview for a Minute", action: nil, keyEquivalent: "").submenu = previews
         menu.addItem(.separator())
         for (title, action) in [("Hide Town", #selector(toggle)), ("Move Left", #selector(moveLeft)),
@@ -124,7 +130,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkAutomatically() }
 
         // Timers stop while the Mac sleeps, so only minutes with it on count.
-        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.town.progress.minute() }
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            self?.town.progress.minute()
+            self?.celebrate()
+        }
+        if birthdays.usesCalendar { birthdays.ask() }
+        celebrate()
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.place() }
         Timer.scheduledTimer(withTimeInterval: 1 / Double(Town.framesPerSecond), repeats: true) { [weak self] _ in
             // Rests while hidden, covered or on a sleeping screen.
@@ -158,10 +169,29 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         }
     }
 
+    func celebrate() {
+        birthdays.look()
+        town.occasions = Occasion.on(Date(), zone: .current).union(birthdays.today.isEmpty ? [] : [.birthday])
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         let p = town.progress
         ageItem.title = p.next.map { "\(p.ageName), \($0.name) in \($0.hours) h" } ?? p.ageName
         coinItem.title = p.coins == 1 ? "1 coin" : "\(p.coins) coins"
+        todayItem.title = "Today: " + birthdays.today.joined(separator: ", ")
+        todayItem.isHidden = birthdays.today.isEmpty
+
+        birthdayMenu.removeAllItems()
+        let fromCalendar = birthdayMenu.addItem(withTitle: "Use My Calendar", action: #selector(toggleCalendar), keyEquivalent: "")
+        fromCalendar.target = self
+        fromCalendar.state = birthdays.usesCalendar && birthdays.allowed ? .on : .off
+        birthdayMenu.addItem(withTitle: "Add a Birthday…", action: #selector(addBirthday), keyEquivalent: "").target = self
+        if !birthdays.typed.isEmpty { birthdayMenu.addItem(.separator()) }
+        for (i, b) in birthdays.typed.enumerated() {
+            let item = birthdayMenu.addItem(withTitle: "Remove \(b.name) (\(b.day) \(Calendar.current.shortMonthSymbols[b.month - 1]))", action: #selector(removeBirthday), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+        }
 
         buildMenu.removeAllItems()
         func offer(_ title: String, _ price: Int, _ action: Selector, tag: Int = 0) {
@@ -177,6 +207,48 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             for (i, flower) in Growth.flowers.enumerated() { offer("Plant a \(flower.0)", Growth.flowerPrice, #selector(plant), tag: i) }
         }
         if buildMenu.items.isEmpty { buildMenu.addItem(withTitle: "Everything is built for now", action: nil, keyEquivalent: "").isEnabled = false }
+    }
+
+    @objc func toggleCalendar() {
+        if birthdays.usesCalendar && birthdays.allowed {
+            birthdays.usesCalendar = false
+        } else {
+            birthdays.usesCalendar = true
+            if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
+                birthdays.ask()
+            } else if !birthdays.allowed {
+                say("Docktown can't see your calendar", "Turn it on in System Settings > Privacy & Security > Calendars, with full access. Or add birthdays by hand.")
+            }
+        }
+        celebrate()
+    }
+
+    @objc func addBirthday() {
+        let name = NSTextField(frame: NSRect(x: 0, y: 32, width: 220, height: 24)), date = NSDatePicker(frame: NSRect(x: 0, y: 0, width: 220, height: 26))
+        name.placeholderString = "Name"
+        date.datePickerElements = .yearMonthDay
+        date.dateValue = Date()
+        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 58))
+        fields.addSubview(name)
+        fields.addSubview(date)
+        let alert = NSAlert()
+        alert.messageText = "Whose birthday?"
+        alert.informativeText = "The year does not matter."
+        alert.accessoryView = fields
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = name
+        NSApp.activate(ignoringOtherApps: true)
+        let who = { name.stringValue.trimmingCharacters(in: .whitespaces) }
+        guard alert.runModal() == .alertFirstButtonReturn, !who().isEmpty else { return }
+        let parts = Calendar(identifier: .gregorian).dateComponents([.month, .day], from: date.dateValue)
+        birthdays.typed.append(Birthdays.Typed(name: who(), month: parts.month ?? 1, day: parts.day ?? 1))
+        celebrate()
+    }
+
+    @objc func removeBirthday(_ item: NSMenuItem) {
+        birthdays.typed.remove(at: item.tag)
+        celebrate()
     }
 
     @objc func build() { town.progress.build() }
@@ -263,6 +335,7 @@ func selfTest() {
     precondition(dockWidth(items: 100, tile: 50, screen: 1440) == 1440)
     precondition(dockWidth(items: 0, tile: 16, screen: 1440) == 200)
     Town.check()
+    precondition(Birthdays.isBirthday("Sam's 30th Birthday") && Birthdays.isBirthday("BDAY dinner") && !Birthdays.isBirthday("Dentist"))
     precondition(southern("Australia/Brisbane") && southern("America/Sao_Paulo") && !southern("America/New_York") && !southern("Europe/London"))
     let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
     let strip = NSRect(x: 420, y: 0, width: 600, height: stripHeight)

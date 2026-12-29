@@ -109,7 +109,8 @@ struct Canvas {
             let away = hearths.reduce(1) { min($0, abs(Double(i % width - $1.x)) / $1.reach) }
             let n = night * away
             let warm = mix(colors[i], ember, (1 - away) * 0.18 * night)
-            colors[i] = mix(warm * (1 - 0.5 * n), blue, 0.38 * n)
+            let pale = (warm.x + warm.y + warm.z) / 765 // snow and white walls catch the moon
+            colors[i] = mix(warm * (1 - 0.5 * n * (1 - 0.4 * pale)), blue, 0.38 * n)
         }
     }
 

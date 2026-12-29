@@ -141,13 +141,12 @@ extension Canvas {
         }
     }
 
-    mutating func bunting(_ a: Int, _ b: Int) {
+    mutating func bunting(_ a: Int, _ b: Int, _ colors: [Int] = [0xD9482F, 0xF0B850, 0x4D7792, 0xE8607A]) {
         for x in [a, b] { for y in (ground - 14)..<ground { dot(x, y, wood) } }
-        let colors = [0xD9482F, 0xF0B850, 0x4D7792, 0xE8607A]
         for i in 0..<(b - a) {
             let u = Double(i) / Double(b - a) * 2 - 1, y = ground - 11 - Int((u * u * 3).rounded())
             dot(a + i, y, wood)
-            if i % 4 > 1 { dot(a + i, y + 1, hex(colors[i / 4 % 4])) }
+            if i % 4 > 1 { dot(a + i, y + 1, hex(colors[i / 4 % colors.count])) }
         }
     }
 
