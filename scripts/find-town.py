@@ -1,4 +1,5 @@
-"""CI: find the town by comparing the bottom of the screen with and without it, and check its size."""
+"""CI: find the town by comparing the bottom of the screen with and without it, and check its size
+and that it stands on the left end of the real Dock."""
 import struct, subprocess, sys
 
 
@@ -29,4 +30,8 @@ for y in range(len(with_town) // 4):
 assert xs, "the town is not on the screen"
 box = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
 print(f"::notice::Screen {width}x{len(with_town)}. Town {box[0]}x{box[1]} from the left {min(xs)}, from the bottom {min(ys)}.")
-assert 200 <= box[0] <= 720 and 10 <= box[1] <= 72, "the town is the wrong size"
+assert box[0] == 300 and 10 <= box[1] <= 36, "the town is the wrong size"
+left, top = (int(n) for n in sys.argv[3].split(","))
+print(f"::notice::The Dock starts at {left} and its top is {len(with_town) - top} up.")
+assert abs(min(xs) - left - 20) <= 3, "the town does not start at the left end of the Dock"
+assert 5 <= len(with_town) - top - min(ys) <= 8, "the town does not stand on the Dock"
