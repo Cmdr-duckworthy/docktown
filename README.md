@@ -2,14 +2,14 @@
 
 A tiny idle town that lives on top of your Mac's Dock.
 
-Its people start out as cavemen. For now they live in a camp on the left third of the Dock: they wander about by day, gather round the fire in the evening and sleep at night, by your Mac's clock. Villages, towns and cities come next.
+Its people start out as cavemen in a camp on the left of the Dock. While your Mac is on they build a village (after 10 hours), a town (60) and a city (200), one building at a time. They are out and about by day, together in the evening and asleep at night, by your Mac's clock. Nothing is lost while the Mac is off.
 
 ## Install
 
 1. Download `Docktown.dmg` from the [latest release](https://github.com/Cmdr-duckworthy/docktown/releases/latest), open it and drag Docktown onto Applications.
 2. Open it from Applications. macOS will refuse the first time: go to System Settings > Privacy & Security and choose **Open Anyway**.
 
-Look for the house in the menu bar. If the town does not start at the left end of your Dock, use Move Left or Move Right.
+Look for the house in the menu bar. The town earns a coin a minute, to spend there on buildings, decorations and flowers for the garden. Flowers take about six weeks of real days to reach full bloom. **Preview for a Minute** shows a later age without changing your town. If the town does not start at the left end of your Dock, use Move Left or Move Right.
 
 ## Updates
 
