@@ -4,17 +4,11 @@ jobs:
   probe:
     strategy: {fail-fast: false, matrix: {os: [macos-15-intel, macos-26-intel]}}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
       - run: |
+          scripts/bundle.sh
           swiftc probe/full.swift -o /tmp/full; swiftc probe/watch.swift -o /tmp/watch
-          echo "#### begin"; /tmp/watch
-          cat > /tmp/s.py <<'P'
-          import subprocess,struct,sys
-          for n in ("normal","full","bottom","away"):
-              p=f"/tmp/{n}.png"; subprocess.run(["sips","-s","format","bmp",p,"--out",p+".bmp"],stdout=subprocess.DEVNULL)
-              d=open(p+".bmp","rb").read(); st,=struct.unpack_from("<I",d,10); w,h,_,b=struct.unpack_from("<iiHH",d,18); s=(w*b//8+3)//4*4
-              print(n,w,h,"different colours by row from the bottom:",[len({d[st+(y if h>0 else -h-1-y)*s+x*b//8:][:3] for x in range(0,w,7)}) for y in range(0,130,6)])
-          P
-          python3 /tmp/s.py
+          echo "#### desktop, then full screen"; open dist/Docktown.app; sleep 5; /tmp/watch
+          echo "#### autohide"; defaults write com.apple.dock autohide -bool true; killall Dock; sleep 6; /tmp/watch autohide

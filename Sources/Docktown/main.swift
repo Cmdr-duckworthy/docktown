@@ -73,7 +73,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     var updateItem: NSMenuItem!
     let ageItem = NSMenuItem(), coinItem = NSMenuItem(), todayItem = NSMenuItem(), buildMenu = NSMenu(), birthdayMenu = NSMenu()
     let birthdays = Birthdays()
-    var revealed = false
+    var target = NSRect.zero, slides = Date.distantPast
     var largest = 1.0
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -144,7 +144,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         }
         if birthdays.usesCalendar { birthdays.ask() }
         celebrate()
-        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.place() }
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.place() }
         Timer.scheduledTimer(withTimeInterval: 1 / Double(Town.framesPerSecond), repeats: true) { [weak self] _ in
             // Rests while hidden, covered or on a sleeping screen.
             guard let self, self.panel.occlusionState.contains(.visible) else { return }
@@ -167,19 +167,26 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         guard let screen = NSScreen.screens.first(where: { $0.visibleFrame.minY > $0.frame.minY })
                 ?? NSScreen.screens.first else { return }
         var frame = dockFrame(on: screen)
-        if dock.autohides && dock.atBottom {
-            let top = dock.top(on: screen.frame.width)
-            revealed = dockRevealed(was: revealed, mouse: NSEvent.mouseLocation, screen: screen.frame,
-                                    strip: frame, dockHeight: top)
-            frame.origin.y = screen.frame.minY + (revealed ? top - 2 : 0)
+        if dock.atBottom {
+            let top = screen.frame.minY + dock.top(on: screen.frame.width)
+            if !dock.shows(below: top) {
+                frame.origin.y = screen.frame.minY
+            } else if dock.autohides {
+                frame.origin.y = top - 2
+            }
         }
         largest = largestScale(dockWidth: frame.width)
         let scale = min(UserDefaults.standard.double(forKey: "townScale"), largest)
         frame.origin.x += townInset
         frame.size = NSSize(width: CGFloat(Town.width) * scale, height: stripHeight * scale)
-        if panel.frame != frame {
+        if frame != target && frame.origin.y != target.origin.y && target != .zero {
+            // Slide with the Dock.
+            slides = Date(timeIntervalSinceNow: 0.3)
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.25; panel.animator().setFrame(frame, display: true) }
+        } else if panel.frame != frame && Date() > slides {
             panel.setFrame(frame, display: true)
         }
+        target = frame
     }
 
     func celebrate() {
@@ -364,16 +371,6 @@ func selfTest() {
     Town.check()
     precondition(Birthdays.isBirthday("Sam's 30th Birthday") && Birthdays.isBirthday("BDAY dinner") && !Birthdays.isBirthday("Dentist"))
     precondition(southern("Australia/Brisbane") && southern("America/Sao_Paulo") && !southern("America/New_York") && !southern("Europe/London"))
-    let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
-    let strip = NSRect(x: 420, y: 0, width: 600, height: stripHeight)
-    func revealed(_ was: Bool, _ x: CGFloat, _ y: CGFloat) -> Bool {
-        dockRevealed(was: was, mouse: NSPoint(x: x, y: y), screen: screen, strip: strip, dockHeight: 70)
-    }
-    precondition(revealed(false, 700, 0))
-    precondition(!revealed(false, 100, 0))
-    precondition(!revealed(false, 700, 40))
-    precondition(revealed(true, 700, 40))
-    precondition(!revealed(true, 700, 90))
     precondition(Update.newer("0.10.0", than: "0.9.3"))
     precondition(!Update.newer("0.1.0", than: "0.1.0"))
     precondition(Update.sum(for: "Docktown.zip", in: "aa  Docktown.dmg\nbb  Docktown.zip\n") == "bb")
