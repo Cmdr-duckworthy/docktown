@@ -37,9 +37,10 @@ enum Update {
     /// Why this copy cannot replace itself, or nil if it can.
     static var problem: String? {
         let app = Bundle.main.bundleURL
-        let movable = app.pathExtension == "app" && !app.path.contains("/AppTranslocation/")
-            && FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path)
-        return movable ? nil : "Move Docktown into your Applications folder, then open it from there."
+        let message = "Move Docktown into your Applications folder, then open it from there."
+        guard app.pathExtension == "app", !app.path.contains("/AppTranslocation/") else { return message }
+        let folder = app.deletingLastPathComponent().path
+        return FileManager.default.isWritableFile(atPath: folder) ? nil : message
     }
 
     private static func fetch(_ url: URL) async throws -> Data {
