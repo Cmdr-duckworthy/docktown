@@ -30,7 +30,8 @@ for y in range(len(with_town) // 4):
 assert xs, "the town is not on the screen"
 box = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
 print(f"::notice::Screen {width}x{len(with_town)}. Town {box[0]}x{box[1]} from the left {min(xs)}, from the bottom {min(ys)}.")
-assert box[0] == 300 and 10 <= box[1] <= 36, "the town is the wrong size"
+scale = float(sys.argv[4])
+assert box[0] == 300 * scale and 10 * scale <= box[1] <= 36 * scale, "the town is the wrong size"
 left, top = (int(n) for n in sys.argv[3].split(","))
 print(f"::notice::The Dock starts at {left} and its top is {len(with_town) - top} up.")
 assert abs(min(xs) - left - 20) <= 3, "the town does not start at the left end of the Dock"

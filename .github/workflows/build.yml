@@ -24,15 +24,17 @@ jobs:
         run: scripts/package.sh
       - name: Launch and take a screenshot
         run: |
-          open dist/Docktown.app
-          sleep 8
-          pgrep -x Docktown
-          screencapture -x screenshot.png
-          pkill -x Docktown
-          sleep 2
-          screencapture -x without.png
           dock=$(osascript -e 'tell application "System Events" to tell process "Dock" to get position of list 1')
-          python3 scripts/find-town.py screenshot.png without.png "$dock"
+          for scale in 0.5 1.5 2 1; do
+            open dist/Docktown.app --args -townScale $scale
+            sleep 8
+            pgrep -x Docktown
+            screencapture -x screenshot.png
+            pkill -x Docktown
+            sleep 2
+            screencapture -x without.png
+            python3 scripts/find-town.py screenshot.png without.png "$dock" $scale
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: screenshot

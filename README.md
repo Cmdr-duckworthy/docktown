@@ -13,7 +13,7 @@ The town also celebrates New Year, Chinese New Year, Easter, Halloween, Christma
 1. Download `Docktown.dmg` from the [latest release](https://github.com/Cmdr-duckworthy/docktown/releases/latest), open it and drag Docktown onto Applications.
 2. Open it from Applications. macOS will refuse the first time: go to System Settings > Privacy & Security and choose **Open Anyway**.
 
-Look for the house in the menu bar. The town earns a coin a minute, to spend there on buildings, decorations and flowers for the garden. Flowers take about six weeks of real days to reach full bloom. **Preview for a Minute** shows a later age, a season, a holiday or a special evening without changing your town. If the town does not start at the left end of your Dock, use Move Left or Move Right.
+Look for the house in the menu bar. The town earns a coin a minute, to spend there on buildings, decorations and flowers for the garden. Flowers take about six weeks of real days to reach full bloom. **Preview for a Minute** shows a later age, a season, a holiday or a special evening without changing your town. If the town does not start at the left end of your Dock, use Move Left or Move Right. **UI Scale** makes the town smaller or larger, up to what fits on your Dock.
 
 ## Updates
 
