@@ -23,6 +23,10 @@ jobs:
           sleep 8
           pgrep -x Docktown
           screencapture -x screenshot.png
+          pkill -x Docktown
+          sleep 2
+          screencapture -x without.png
+          python3 scripts/find-town.py screenshot.png without.png
       - uses: actions/upload-artifact@v4
         with:
           name: screenshot
