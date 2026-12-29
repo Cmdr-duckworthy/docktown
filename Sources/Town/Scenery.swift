@@ -16,10 +16,19 @@ extension Canvas {
 
     /// `x` is the trunk.
     mutating func tree(_ x: Int, size: Int, far: Bool = false) {
-        let low = hex(0x5A6B3F), high = hex(0x8FA04E)
+        let rust = [(0x9A4A3A, 0xD9713C), (0xA8683C, 0xF0B850)][x % 2]
+        let low = mix(hex(0x5A6B3F), hex(rust.0), now.turned)
+        let high = mix(mix(hex(0x8FA04E), hex(rust.1), now.turned), hex(0xF2BCC6), now.blossom * 0.9)
         var dice = Dice(state: UInt64(x * 7 + size))
         let top = ground - 4 - size * 2 + size / 2
         for y in (ground - size - 1)..<ground { dot(x, y, wood) }
+        if now.leaves < 0.8 { // bare branches
+            for j in 1...max(2, size - 1) {
+                dot(x - (j + 1) / 2, ground - size - j, wood)
+                dot(x + (j + 1) / 2, ground - size - 1 - j, wood)
+                if j < 3 { dot(x, ground - size - 1 - j, wood) }
+            }
+        }
         let clumps = (0..<4).map { _ in
             (x: Double(x + Int.random(in: -size / 2...size / 2, using: &dice)),
              y: Double(top + size / 2 + Int.random(in: -1...2, using: &dice)),
@@ -31,7 +40,7 @@ extension Canvas {
                     let dx = Double(i) - c.x, dy = (Double(y) - c.y) * 1.15
                     return (dx * dx + dy * dy).squareRoot() < c.r
                 }
-                guard inside else { continue }
+                guard inside, (i * 7 + y * 13 + i * y) % 20 < Int(now.leaves * 20) else { continue }
                 let v = (Double(x - i) + Double(top + size - y) * 1.3) / Double(size) * 0.4 + 0.42
                 let leaf = dither(i, y, v - 0.75) ? lit(high, 0.3) : dither(i, y, v) ? high
                     : dither(i, y, v + 0.75) ? low : dark(low, 0.6)
