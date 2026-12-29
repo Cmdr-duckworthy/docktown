@@ -4,7 +4,7 @@ import Town
 /// Shows the town, one art pixel to a point.
 final class TownView: NSView {
     private(set) var town: Town
-    private var previewEnds = Date.distantPast
+    private var preview: (town: Town, now: Moment?, ends: Date)?
     var progress: Growth {
         didSet {
             if let data = try? JSONEncoder().encode(progress) { UserDefaults.standard.set(data, forKey: "progress") }
@@ -15,7 +15,7 @@ final class TownView: NSView {
         let saved = UserDefaults.standard.data(forKey: "progress")
         progress = saved.flatMap { try? JSONDecoder().decode(Growth.self, from: $0) } ?? Growth()
         let now = TownView.now
-        town = Town(progress: progress, hour: now.hour, day: now.day, seed: UInt64.random(in: 0...UInt64.max))
+        town = Town(progress: progress, now: now, seed: UInt64.random(in: 0...UInt64.max))
         super.init(frame: .zero)
         wantsLayer = true
         layer?.magnificationFilter = .nearest
@@ -23,29 +23,35 @@ final class TownView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    static var now: (hour: Double, day: Int) {
-        let date = Date(), calendar = Calendar.current
+    static var now: Moment {
+        let date = Date(), calendar = Calendar(identifier: .gregorian)
         let time = calendar.dateComponents([.hour, .minute], from: date)
-        return (Double(time.hour ?? 12) + Double(time.minute ?? 0) / 60, calendar.ordinality(of: .day, in: .era, for: date) ?? 0)
+        return Moment(hour: Double(time.hour ?? 12) + Double(time.minute ?? 0) / 60, day: calendar.ordinality(of: .day, in: .era, for: date) ?? 0,
+                      dayOfYear: calendar.ordinality(of: .day, in: .year, for: date) ?? 1, southern: southern(TimeZone.current.identifier))
     }
 
-    /// Shows a finished age for a minute, without changing the real town.
-    func preview(age: Int) {
-        town.progress = progress.imagining(age: age)
-        previewEnds = Date(timeIntervalSinceNow: 60)
+    /// Shows a finished age, or another day, for a minute. The real town waits meanwhile.
+    func preview(age: Int? = nil, now: Moment? = nil) {
+        let shown = Town(progress: age.map(progress.imagining) ?? progress, now: now ?? TownView.now)
+        preview = (shown, now, Date(timeIntervalSinceNow: 60))
     }
 
     func advance() {
         let now = TownView.now
-        if Date() >= previewEnds { town.progress = progress }
-        town.step(hour: now.hour, day: now.day)
+        if let ends = preview?.ends, Date() >= ends { preview = nil }
+        if preview != nil {
+            preview!.town.step(preview!.now ?? now)
+        } else {
+            town.progress = progress
+            town.step(now)
+        }
         needsDisplay = true
     }
 
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        guard let data = CGDataProvider(data: Data(town.pixels()) as CFData) else { return }
+        guard let data = CGDataProvider(data: Data((preview?.town ?? town).pixels()) as CFData) else { return }
         layer?.contents = CGImage(
             width: Town.width, height: townHeight, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Town.width * 4,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -92,6 +98,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             let item = previews.addItem(withTitle: name, action: #selector(preview), keyEquivalent: "")
             item.target = self
             item.tag = age
+        }
+        previews.addItem(.separator())
+        for (i, scene) in Moment.previews.enumerated() {
+            let item = previews.addItem(withTitle: scene.name, action: #selector(previewScene), keyEquivalent: "")
+            item.target = self
+            item.tag = i
         }
         menu.addItem(withTitle: "Preview for a Minute", action: nil, keyEquivalent: "").submenu = previews
         menu.addItem(.separator())
@@ -171,6 +183,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     @objc func buy(_ item: NSMenuItem) { town.progress.buy(Growth.extras[item.tag].0) }
     @objc func plant(_ item: NSMenuItem) { town.progress.plant(item.tag, day: TownView.now.day) }
     @objc func preview(_ item: NSMenuItem) { town.preview(age: item.tag) }
+    @objc func previewScene(_ item: NSMenuItem) { town.preview(now: Moment.previews[item.tag].moment) }
 
     @objc func toggle(_ item: NSMenuItem) {
         if panel.isVisible { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
@@ -250,6 +263,7 @@ func selfTest() {
     precondition(dockWidth(items: 100, tile: 50, screen: 1440) == 1440)
     precondition(dockWidth(items: 0, tile: 16, screen: 1440) == 200)
     Town.check()
+    precondition(southern("Australia/Brisbane") && southern("America/Sao_Paulo") && !southern("America/New_York") && !southern("Europe/London"))
     let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
     let strip = NSRect(x: 420, y: 0, width: 600, height: stripHeight)
     func revealed(_ was: Bool, _ x: CGFloat, _ y: CGFloat) -> Bool {

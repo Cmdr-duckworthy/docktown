@@ -19,6 +19,18 @@ func dockRevealed(was: Bool, mouse: NSPoint, screen: NSRect, strip: NSRect, dock
     return mouse.y <= screen.minY + 2 && mouse.x >= strip.minX && mouse.x <= strip.maxX
 }
 
+/// Whether the Mac's time zone is in the southern half of the world. macOS keeps the zone in step with
+/// where the Mac is, so this needs no location permission.
+func southern(_ zone: String) -> Bool {
+    let places = ["Australia/", "Antarctica/", "Pacific/Auckland", "Pacific/Chatham", "Pacific/Fiji", "Pacific/Tongatapu", "Pacific/Apia", "Pacific/Noumea",
+                  "Pacific/Port_Moresby", "Pacific/Guadalcanal", "Pacific/Efate", "Pacific/Tahiti", "Pacific/Easter", "America/Argentina/",
+                  "America/Buenos_Aires", "America/Sao_Paulo", "America/Bahia", "America/Campo_Grande", "America/Cuiaba", "America/Santiago", "America/Punta_Arenas",
+                  "America/Montevideo", "America/Asuncion", "America/La_Paz", "America/Lima", "Africa/Johannesburg", "Africa/Harare", "Africa/Maputo", "Africa/Lusaka",
+                  "Africa/Windhoek", "Africa/Gaborone", "Africa/Luanda", "Africa/Maseru", "Africa/Mbabane", "Indian/Antananarivo", "Indian/Mauritius",
+                  "Indian/Reunion", "Asia/Jakarta", "Asia/Makassar", "Asia/Dili"]
+    return places.contains { zone.hasPrefix($0) }
+}
+
 struct Dock {
     let prefs = UserDefaults(suiteName: "com.apple.dock")
 

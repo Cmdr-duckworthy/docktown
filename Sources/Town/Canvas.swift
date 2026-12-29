@@ -31,12 +31,14 @@ struct Dice: RandomNumberGenerator {
 
 struct Canvas {
     let width: Int
+    let now: Moment
     private var colors: [Color]
     private var filled: [Bool]
     private var glowing: [Bool] // lights keep their colour at night
 
-    init(width: Int) {
+    init(width: Int, now: Moment) {
         self.width = width
+        self.now = now
         colors = Array(repeating: .zero, count: width * townHeight)
         filled = Array(repeating: false, count: width * townHeight)
         glowing = filled
@@ -45,6 +47,8 @@ struct Canvas {
     private func index(_ x: Int, _ y: Int) -> Int? {
         x >= 0 && x < width && y >= 0 && y < townHeight ? y * width + x : nil
     }
+
+    func isEmpty(_ x: Int, _ y: Int) -> Bool { index(x, y).map { !filled[$0] } ?? false }
 
     mutating func dot(_ x: Int, _ y: Int, _ color: Color) {
         guard let i = index(x, y) else { return }
@@ -65,6 +69,20 @@ struct Canvas {
         colors[i] = mix(colors[i], plum, amount)
     }
 
+    /// Snow lies on whatever faces the sky, a little more each week.
+    mutating func settle(_ snow: Double) {
+        guard snow > 0 else { return }
+        for x in 0..<width {
+            guard let top = (0..<ground).first(where: { filled[$0 * width + x] }) ?? Optional(ground) else { continue }
+            for depth in 0..<2 where top + depth <= ground && filled[(top + depth) * width + x] && dither(x, depth, snow * 1.2 - Double(depth) * 0.6) {
+                dot(x, top + depth, hex(depth == 0 ? 0xF9F4F3 : 0xCBD5DB))
+            }
+            for y in ground..<(ground + 2) where filled[y * width + x] && dither(x, y, snow * 1.1 - Double(y - ground) * 0.5) {
+                dot(x, y, hex(y == ground ? 0xF9F4F3 : 0xDBE8EE))
+            }
+        }
+    }
+
     /// Draws rows of letters, one letter per pixel; letters missing from the palette stay clear.
     mutating func art(_ x: Int, _ y: Int, _ rows: [String], _ palette: [Character: Int], flip: Bool = false, glow: Bool = false) {
         for (j, row) in rows.enumerated() {
@@ -83,12 +101,12 @@ struct Canvas {
         }
     }
 
-    /// Cools everything but the lights. A fire at `hearth` keeps its surroundings warm out to `reach`.
-    mutating func grade(night: Double, hearth: Int, reach: Double) {
+    /// Cools everything but the lights. Each hearth keeps its surroundings warm out to its reach.
+    mutating func grade(night: Double, hearths: [(x: Int, reach: Double)]) {
         guard night > 0 else { return }
         let blue = hex(0x202F5B), ember = hex(0xF0A050)
         for i in colors.indices where filled[i] && !glowing[i] {
-            let away = reach > 0 ? min(1, abs(Double(i % width - hearth)) / reach) : 1
+            let away = hearths.reduce(1) { min($0, abs(Double(i % width - $1.x)) / $1.reach) }
             let n = night * away
             let warm = mix(colors[i], ember, (1 - away) * 0.18 * night)
             colors[i] = mix(warm * (1 - 0.5 * n), blue, 0.38 * n)
