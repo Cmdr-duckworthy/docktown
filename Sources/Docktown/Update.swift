@@ -30,8 +30,11 @@ enum Update {
 
     /// The checksum for `name` in `sha256sum` output.
     static func sum(for name: String, in sums: String) -> String? {
-        sums.split(separator: "\n").map { $0.split(separator: " ") }
-            .first { $0.count == 2 && $0[1] == name }.map { String($0[0]) }
+        for line in sums.split(separator: "\n") {
+            let parts: [Substring] = line.split(separator: " ")
+            if parts.count == 2 && String(parts[1]) == name { return String(parts[0]) }
+        }
+        return nil
     }
 
     /// Why this copy cannot replace itself, or nil if it can.
@@ -89,10 +92,10 @@ enum Update {
     }
 
     /// Opens the app again once this copy has quit.
-    @MainActor static func relaunch() {
+    static func relaunch() {
         let script = #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; open "$2""#
         _ = try? Process.run(URL(fileURLWithPath: "/bin/sh"), arguments:
             ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath])
-        NSApp.terminate(nil)
+        DispatchQueue.main.async { NSApp.terminate(nil) }
     }
 }
