@@ -74,8 +74,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     let ageItem = NSMenuItem(), coinItem = NSMenuItem(), todayItem = NSMenuItem(), buildMenu = NSMenu(), birthdayMenu = NSMenu()
     let birthdays = Birthdays()
     var revealed = false
+    var largest = 1.0
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        UserDefaults.standard.register(defaults: ["automaticUpdates": true, "townScale": 1])
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar // above the Dock
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
@@ -117,6 +119,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
                                 ("Move Right", #selector(moveRight))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        let scales = NSMenu()
+        for (i, scale) in townScales.enumerated() {
+            let item = scales.addItem(withTitle: "\(Int(scale * 100))%", action: #selector(rescale), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+        }
+        menu.addItem(withTitle: "UI Scale", action: nil, keyEquivalent: "").submenu = scales
         menu.addItem(.separator())
         updateItem = menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
         updateItem.target = self
@@ -125,7 +134,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         menu.addItem(withTitle: "Quit Docktown", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
 
-        UserDefaults.standard.register(defaults: ["automaticUpdates": true])
         checkAutomatically()
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkAutomatically() }
 
@@ -165,8 +173,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
                                     strip: frame, dockHeight: top)
             frame.origin.y = screen.frame.minY + (revealed ? top - 2 : 0)
         }
+        largest = largestScale(dockWidth: frame.width)
+        let scale = min(UserDefaults.standard.double(forKey: "townScale"), largest)
         frame.origin.x += townInset
-        frame.size.width = CGFloat(Town.width)
+        frame.size = NSSize(width: CGFloat(Town.width) * scale, height: stripHeight * scale)
         if panel.frame != frame {
             panel.setFrame(frame, display: true)
         }
@@ -265,6 +275,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         item.title = panel.isVisible ? "Hide Town" : "Show Town"
     }
 
+    @objc func rescale(_ item: NSMenuItem) {
+        UserDefaults.standard.set(townScales[item.tag], forKey: "townScale")
+        place()
+    }
+
     func nudge(by amount: Double) {
         let key = "dockNudge"
         UserDefaults.standard.set(UserDefaults.standard.double(forKey: key) + amount, forKey: key)
@@ -329,6 +344,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         if item.action == #selector(toggleAutomatic) {
             item.state = UserDefaults.standard.bool(forKey: "automaticUpdates") ? .on : .off
         }
+        if item.action == #selector(rescale) {
+            let scale = townScales[item.tag]
+            item.state = scale == min(UserDefaults.standard.double(forKey: "townScale"), largest) ? .on : .off
+            return scale <= largest
+        }
         return true
     }
 }
@@ -340,6 +360,7 @@ func selfTest() {
         precondition(abs(dockWidth(units: units, tile: tile, screen: 1920, glass: glass) - width) <= 3)
         precondition(abs(dockTop(pitch: dockPitch(units: units, tile: tile, screen: 1920), glass: glass) - top) <= 1)
     }
+    precondition(largestScale(dockWidth: 640) == 2 && largestScale(dockWidth: 639) == 1.5 && largestScale(dockWidth: 200) == 0.5)
     Town.check()
     precondition(Birthdays.isBirthday("Sam's 30th Birthday") && Birthdays.isBirthday("BDAY dinner") && !Birthdays.isBirthday("Dentist"))
     precondition(southern("Australia/Brisbane") && southern("America/Sao_Paulo") && !southern("America/New_York") && !southern("Europe/London"))

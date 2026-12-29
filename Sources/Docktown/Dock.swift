@@ -25,6 +25,14 @@ func dockTop(pitch: CGFloat, glass: Bool) -> CGFloat {
     pitch + (glass ? (pitch > 48 ? 21 : 17) : pitch > 48 ? 16 : 14)
 }
 
+/// Half steps keep the pixels even on a Retina screen, where a point is two pixels.
+let townScales = [0.5, 1, 1.5, 2]
+
+/// The largest scale that keeps the town on the Dock.
+func largestScale(dockWidth: CGFloat) -> Double {
+    townScales.last { CGFloat(Town.width) * $0 <= dockWidth - 2 * townInset } ?? townScales[0]
+}
+
 /// The Dock reveals when the pointer hits the bottom edge and hides once it moves above the Dock.
 func dockRevealed(was: Bool, mouse: NSPoint, screen: NSRect, strip: NSRect, dockHeight: CGFloat) -> Bool {
     guard screen.contains(NSPoint(x: mouse.x, y: max(mouse.y, screen.minY + 1))) else { return false }
