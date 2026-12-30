@@ -1,8 +1,9 @@
 /// Things that stand still. `x` is always the left edge unless noted.
 extension Canvas {
-    /// Grass, then red dirt, a mown verge along a footpath, and a boardwalk over the brown river. `age` says which, column by column.
+    /// Grass, then dirt, paving with its edge, and a road; in Australia a boardwalk over the brown river. `age` says which, column by column.
     mutating func street(beat: Int, age: (Int) -> Int) {
-        let surfaces = [(0x8F9150, 0xA7995A), (0xC98A68, 0xB5735A), (0xBDB0A8, 0xAA9C98), (0x84775C, 0x75694F)].map { (hex($0.0), hex($0.1)) }
+        let look = now.place.look.ground, edge = look[2], river = now.place == .australia
+        let surfaces = [(hex(0x8F9150), hex(0xA7995A)), look[0], look[1], look[3]]
         for x in 0..<width {
             let age = age(x), (main, other) = surfaces[age]
             for y in ground..<townHeight {
@@ -12,10 +13,12 @@ extension Canvas {
                 if y == ground {
                     switch age {
                     case 1: c = mix(c, hex(0x8F9150), 0.6)
-                    case 2: c = hex(x % 3 == 0 ? 0x8F9150 : 0x7D9A5A)
-                    case 3: c = hex(x % 4 == 0 ? 0x7A5236 : 0xB98A5E)
+                    case 2: c = x % 3 == 0 ? edge.1 : edge.0
+                    case 3: c = river ? hex(x % 4 == 0 ? 0x7A5236 : 0xB98A5E) : x % 4 == 0 ? look[1].1 : look[1].0
                     default: break
                     }
+                } else if age == 3 && !river {
+                    if y == ground + 2 && x % 12 < 5 { c = hex(0xC9C0B8) } // the line down the middle
                 } else if age == 3 {
                     c = y == ground + 1 && x % 12 == 5 ? wood : (x + y * 7 + beat / 4) % 19 < 3 ? hex(0xBDAE84) : c
                 }
@@ -24,12 +27,12 @@ extension Canvas {
         }
     }
 
-    /// A jacaranda: a forked trunk under a wide crown, purple in spring. Far off it is a hoop pine, which keeps its leaves. `x` is the trunk.
+    /// A jacaranda: a forked trunk under a wide crown, purple in spring. Elsewhere the colours and the crown change. Far off it is an evergreen. `x` is the trunk.
     mutating func tree(_ x: Int, size: Int, far: Bool = false) {
-        if far { return pine(x, size * 3) }
-        let rust = [(0x9A4A3A, 0xD9713C), (0xA8683C, 0xF0B850)][x % 2]
-        let low = mix(mix(hex(0x5A6B3F), hex(rust.0), now.turned), hex(0x6E5BA8), now.blossom)
-        let high = mix(mix(hex(0x8FA04E), hex(rust.1), now.turned), hex(0xA993E0), now.blossom)
+        if far { return landmarkTree(x, size: size) }
+        let look = now.place.look, rust = look.autumn[x % 2]
+        let low = mix(mix(hex(0x5A6B3F), hex(rust.0), now.turned), hex(look.blossom.0), now.blossom)
+        let high = mix(mix(hex(0x8FA04E), hex(rust.1), now.turned), hex(look.blossom.1), now.blossom)
         var dice = Dice(state: UInt64(x * 7 + size))
         let fork = ground - size / 2 - 1, top = ground - size * 2 - 2
         for y in fork..<ground { dot(x, y, wood) }
@@ -43,13 +46,13 @@ extension Canvas {
             }
         }
         let clumps = [-1.0, -0.4, 0.3, 0.95].map { side in
-            (x: Double(x) + side * Double(size), y: Double(top + 1 + Int.random(in: 0...2, using: &dice)) + abs(side) * 2,
+            (x: Double(x) + side * Double(size) * look.crown.wide, y: Double(top + 1 + Int.random(in: 0...2, using: &dice)) + abs(side) * 2,
              r: Double(size) * Double.random(in: 0.55...0.75, using: &dice))
         }
         for y in 0..<(ground - 4) {
             for i in (x - size * 2)...(x + size * 2) {
                 let inside = clumps.contains { c in
-                    let dx = Double(i) - c.x, dy = (Double(y) - c.y) * 1.15
+                    let dx = Double(i) - c.x, dy = (Double(y) - c.y) * look.crown.flat
                     return (dx * dx + dy * dy).squareRoot() < c.r
                 }
                 guard inside, (i * 7 + y * 13 + i * y) % 20 < Int(max(now.leaves, now.blossom) * 20) else { continue }

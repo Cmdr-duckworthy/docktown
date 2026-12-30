@@ -28,12 +28,17 @@ final class TownView: NSView {
     static var now: Moment {
         let date = Date(), calendar = Calendar(identifier: .gregorian)
         let time = calendar.dateComponents([.hour, .minute], from: date)
-        return Moment(hour: Double(time.hour ?? 12) + Double(time.minute ?? 0) / 60, day: calendar.ordinality(of: .day, in: .era, for: date) ?? 0,
-                      dayOfYear: calendar.ordinality(of: .day, in: .year, for: date) ?? 1, southern: southern(TimeZone.current.identifier))
+        let zone = TimeZone.autoupdatingCurrent.identifier // macOS moves this along when the Mac travels
+        var now = Moment(hour: Double(time.hour ?? 12) + Double(time.minute ?? 0) / 60, day: calendar.ordinality(of: .day, in: .era, for: date) ?? 0,
+                      dayOfYear: calendar.ordinality(of: .day, in: .year, for: date) ?? 1, southern: southern(zone))
+        now.place = Place(zone: zone)
+        return now
     }
 
     /// Shows a finished age, or another day, for a minute. The real town waits meanwhile.
-    func preview(age: Int? = nil, now: Moment? = nil) {
+    func preview(age: Int? = nil, now: Moment? = nil, place: Place? = nil) {
+        var now = now
+        now?.place = place ?? TownView.now.place
         let shown = Town(progress: age.map(progress.imagining) ?? progress, now: now ?? TownView.now)
         preview = (shown, now, Date(timeIntervalSinceNow: 60))
     }
@@ -136,6 +141,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             item.target = self
             item.tag = i
         }
+        previews.addItem(.separator())
+        for (i, place) in Place.allCases.enumerated() {
+            let item = previews.addItem(withTitle: place.rawValue, action: #selector(previewPlace), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+        }
         menu.addItem(withTitle: "Birthdays", action: nil, keyEquivalent: "").submenu = birthdayMenu
         menu.addItem(withTitle: "Preview for a Minute", action: nil, keyEquivalent: "").submenu = previews
         menu.addItem(.separator())
@@ -216,7 +227,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
 
     func celebrate() {
         birthdays.look()
-        town.occasions = Occasion.on(Date(), zone: .current).union(birthdays.today.isEmpty ? [] : [.birthday])
+        town.occasions = Occasion.on(Date(), zone: .autoupdatingCurrent).union(birthdays.today.isEmpty ? [] : [.birthday])
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -301,6 +312,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     @objc func plant(_ item: NSMenuItem) { town.progress.plant(item.tag, day: TownView.now.day) }
     @objc func preview(_ item: NSMenuItem) { town.preview(age: item.tag) }
     @objc func previewScene(_ item: NSMenuItem) { town.preview(now: Moment.previews[item.tag].moment) }
+
+    /// A camp looks much the same anywhere, so at least a finished town.
+    @objc func previewPlace(_ item: NSMenuItem) { town.preview(age: town.progress.built < 12 ? 2 : nil, now: TownView.now, place: Place.allCases[item.tag]) }
 
     @objc func toggle(_ item: NSMenuItem) {
         if panel.isVisible { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
