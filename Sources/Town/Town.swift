@@ -29,7 +29,7 @@ public struct Town {
     private var shown: Int // plots rebuilt so far, as drawn
     private var works = 0 // frames left on the newest building's scaffolding
 
-    private let width = Town.width, middle = 108 // the fire, later the fountain
+    private let width = Town.width, middle = 108 // the fire, later the barbecue
 
     public init(progress: Growth, now: Moment, seed: UInt64 = 1) {
         self.progress = progress
@@ -245,13 +245,13 @@ public struct Town {
         let on = night == 0 ? 0 : hour >= 17 && hour < 23 ? 0.85 : era == 3 ? 0.35 : 0.12 // lit windows
         let ages = (0..<Growth.plots).map(age(ofPlot:))
         var c = Canvas(width: width, now: now)
-        c.street { x in Canvas.plots.firstIndex { x >= $0.x - 10 && x < $0.x + $0.w + 8 }.map { ages[$0] } ?? era }
+        c.street(beat: beat) { x in era == 3 ? 3 : min(2, Canvas.plots.firstIndex { x >= $0.x - 10 && x < $0.x + $0.w + 8 }.map { ages[$0] } ?? era) } // the river comes all at once
         for (plot, age) in ages.enumerated() { c.behind(plot, age: age, on: on) }
         c.tree(227, size: 5, far: true)
         for (plot, age) in ages.enumerated() { c.plot(plot, age: age, on: on, hour: hour, beat: beat) }
         c.settle(now.snow)
         if now.occasions.contains(.christmas) { c.fairyLights(beat: beat) }
-        c.fallenLeaves(now.season < 1 ? 0 : now.turned * (1 - now.snow) * (now.season < 3 ? 1 : 0.5), beat: beat)
+        c.fallenLeaves(now.season < 1 ? now.blossom : now.turned * (1 - now.snow) * (now.season < 3 ? 1 : 0.5), beat: beat)
         if now.snow > 0.7 { c.snowman(223) }
         if works > 0 {
             let site = Canvas.plots[Town.order[(shown - 1) % Growth.plots]]
@@ -264,10 +264,14 @@ public struct Town {
         if now.event == .lanterns { c.lanterns(84, 131, beat: beat) } else if let colors = flags { c.bunting(84, 131, colors) } else if progress.extras.contains("Bunting") { c.bunting(84, 131) }
         if progress.extras.contains("Lamp Posts") { for x in [49, 85, 131, 187, 255] { c.lampPost(x, on: cosy) } }
         if progress.extras.contains("Bench") || era >= 2 { c.bench(middle - 20) }
-        if era >= 2 { c.fountain(middle + 4, beat: beat) } else { c.smoke(middle + 1, ground - (cosy ? 9 : 4), beat: beat) }
+        if era >= 2 { c.bin(80); c.barbecue(middle + 4, lit: cosy || hour >= 11 && hour < 14, beat: beat) } else { c.smoke(middle + 1, ground - (cosy ? 9 : 4), beat: beat) }
 
         dressUp(&c)
         if now.event == .picnic { c.picnic(middle + 9) }
+        if era >= 2 && hour >= 6.5 && hour < 18 { // works its way between the bin and the barbecue
+            let walk = beat / 5 % 80
+            c.ibis(84 + (walk < 40 ? walk : 80 - walk), face: walk < 40 ? 1 : -1, beat: beat)
+        }
         if now.event == .stars { c.telescope(251) }
         for (i, p) in people.enumerated().reversed() where p.doing != .asleep {
             let dancing = partying && p.doing == .idle && (beat / 3 + i) % 2 == 0
@@ -286,7 +290,7 @@ public struct Town {
         }
         c.cat(cat.x, ground - 1 - cat.up, cat.moving ? .walk : cat.napping ? .nap : .sit, face: cat.face, beat: beat)
         if era == 3 {
-            for (i, color) in [0xD9482F, 0xF0B850, 0xF4F1E4].enumerated() { c.car((beat + i * 190) % 640 - 20, color) }
+            for i in 0..<2 { c.ferry((beat / 2 + i * 260) % 520 - 24, beat: beat) }
         }
         if now.event == .rain && people[0].doing != .asleep { c.umbrella(people[0].x) }
         let (a, b) = (people[Town.throwers.0], people[Town.throwers.1])
@@ -296,7 +300,8 @@ public struct Town {
         c.grade(night: night, hearths: [(middle, era < 2 ? 60 : 110)] + (now.event == .stars ? [(246, 40)] : []))
         if era < 2 { c.fire(middle, size: feast ? 2 : cosy ? 1 : 0, beat: beat) }
         if era >= 2 && feast { c.fireworks(beat: beat, every: hour >= 23.8 || hour < 0.3 ? 5 : 12) }
-        if now.occasions.contains(.halloween) && cosy { c.bats(beat: beat) }
+        // Flying foxes set out at dusk, whatever the day.
+        if now.occasions.contains(.halloween) && cosy || hour >= 17.8 && hour < 18.8 && now.snow == 0 && now.event != .rain { c.bats(beat: beat) }
         if now.occasions.contains(.birthday) { c.confetti(80, 136, beat: beat) }
         if now.event == .stars { c.stars(beat: beat) }
         if now.event == .lanterns { c.fireflies(beat: beat) }

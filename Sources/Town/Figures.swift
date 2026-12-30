@@ -64,6 +64,13 @@ extension Canvas {
         dot(x + 1, y, ink)
     }
 
+    /// A white ibis, head up or going through the crumbs.
+    mutating func ibis(_ x: Int, face: Int, beat: Int) {
+        let legs = beat % 10 < 5 ? "  r r   " : "   r    "
+        art(x, ground - 7, beat / 12 % 3 == 0 ? ["        ", "        ", " wwww   ", "kwwwwkk ", "  www  k", legs, "  r r  k"]
+            : ["    kk  ", "    k kk", "    k  k", " wwww   ", "kwwww   ", legs, "  r r   "], ["w": 0xF9F4F3, "k": 0x33283F, "r": 0x9A5A5A], flip: face < 0)
+    }
+
     enum CatPose { case nap, sit, walk }
 
     /// `y` is the row the cat rests on.

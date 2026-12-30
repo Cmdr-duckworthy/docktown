@@ -63,6 +63,30 @@ final class TownView: NSView {
     }
 }
 
+/// One of the town's houses on stumps, in the menu bar's own colour.
+let menuIcon: NSImage = {
+    let rows = ["...###########..",
+                "..#############.",
+                ".###############",
+                "..#...........#.",
+                "..#.##.##..##.#.",
+                "..#.##.##..##.#.",
+                "..#....##.....#.",
+                "..#.#.#..#.#.##.",
+                "..#############.",
+                "..#..#.##.#...#.",
+                "..#..#..###...#.",
+                "..#..#....##..#."]
+    let image = NSImage(size: NSSize(width: 16, height: 12), flipped: true) { _ in
+        NSColor.black.setFill()
+        for (y, row) in rows.enumerated() { for (x, dot) in row.enumerated() where dot == "#" { NSRect(x: x, y: y, width: 1, height: 1).fill() } }
+        return true
+    }
+    image.isTemplate = true
+    image.accessibilityDescription = "Docktown"
+    return image
+}()
+
 final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     let dock = Dock()
     var panel: NSPanel!
@@ -92,7 +116,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         panel.orderFrontRegardless()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "house", accessibilityDescription: "Docktown")
+        statusItem.button?.image = menuIcon
         let menu = NSMenu()
         menu.delegate = self
         menu.addItem(ageItem)
