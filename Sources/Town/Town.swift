@@ -247,7 +247,7 @@ public struct Town {
         var c = Canvas(width: width, now: now)
         c.street(beat: beat) { x in era == 3 ? 3 : min(2, Canvas.plots.firstIndex { x >= $0.x - 10 && x < $0.x + $0.w + 8 }.map { ages[$0] } ?? era) } // the river comes all at once
         for (plot, age) in ages.enumerated() { c.behind(plot, age: age, on: on) }
-        c.tree(227, size: 5, far: true)
+        c.tree(227, size: 5)
         for (plot, age) in ages.enumerated() { c.plot(plot, age: age, on: on, hour: hour, beat: beat) }
         c.settle(now.snow)
         if now.occasions.contains(.christmas) { c.fairyLights(beat: beat) }
