@@ -9,7 +9,8 @@ let frames = CommandLine.arguments.dropFirst().first.flatMap(Int.init) ?? 0
 for scene in CommandLine.arguments.dropFirst(2) {
     let fields = scene.split(separator: ":").map(String.init), parts = fields.compactMap(Double.init)
     let named = Moment.previews.first { $0.name == fields.last }?.moment
-    let now = named ?? Moment(hour: parts[1], day: 50, season: parts.count > 2 ? parts[2] : 1.5, event: fields.last.flatMap(Moment.Event.init))
+    var now = named ?? Moment(hour: parts[1], day: 50, season: parts.count > 2 ? parts[2] : 1.5, event: fields.last.flatMap(Moment.Event.init))
+    now.place = fields.last.flatMap(Place.init(rawValue:)) ?? ProcessInfo.processInfo.environment["PLACE"].flatMap(Place.init(rawValue:)) ?? .australia
     var progress = Growth()
     progress.built = Int(parts[0])
     progress.coins = 1000

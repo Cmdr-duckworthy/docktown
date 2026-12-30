@@ -2,7 +2,7 @@
 extension Canvas {
     mutating func fallenLeaves(_ amount: Double, beat: Int) {
         guard amount > 0 else { return }
-        let colors = now.season < 1 ? [0xA993E0, 0xC9B8F0, 0x8A76C4] : [0xD9713C, 0xF0B850, 0x9A4A3A] // jacaranda petals in spring
+        let colors = now.season < 1 ? [now.place.look.blossom.1, now.place.look.blossom.0, now.place.look.blossom.1] : [0xD9713C, 0xF0B850, 0x9A4A3A] // petals in spring
         for x in 6..<(width - 6) where (x * 37) % 100 < Int(amount * 30) {
             dot(x, ground - (x % 11 == 0 ? 1 : 0), hex(colors[x % 3]))
         }

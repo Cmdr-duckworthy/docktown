@@ -7,6 +7,7 @@ public struct Moment {
     /// 0 is the first day of spring, 1 summer, 2 autumn, 3 winter.
     public var season: Double
     public var event: Event?
+    public var place = Place.australia
     /// Nothing else gets in the way of a celebration, except snow.
     public var occasions: Set<Occasion> = [] {
         didSet { if !occasions.isEmpty && event != .snowfall { event = nil } }

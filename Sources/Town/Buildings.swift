@@ -1,10 +1,11 @@
-let walls = [0xE9C49B, 0xDBD2D0, 0xB39CA5, 0xCF8F78, 0x9EB6BC, 0xCEB084, 0xF3E4CF].map(hex)
-let roofs = [0x9A4A3A, 0xA9A8AE, 0x5F5562, 0xB5653F, 0x5E7A66].map(hex) // painted or bare tin
 let glow = hex(0xFFE9A0)
 
 /// `on` is the share of windows that are lit.
 extension Canvas {
-    private mutating func wall(_ x: Int, _ w: Int, _ h: Int, _ c: Color, side: Int = 2, bottom: Int = ground) {
+    private var walls: [Color] { now.place.look.walls }
+    private var roofs: [Color] { now.place.look.roofs }
+
+    mutating func wall(_ x: Int, _ w: Int, _ h: Int, _ c: Color, side: Int = 2, bottom: Int = ground) {
         for y in (ground - h)..<bottom {
             for i in 0..<w {
                 let low = Double(y - ground + h) / Double(h) * 0.35
@@ -13,13 +14,13 @@ extension Canvas {
         }
     }
 
-    private mutating func window(_ x: Int, _ y: Int, _ on: Bool) {
+    mutating func window(_ x: Int, _ y: Int, _ on: Bool) {
         if on { light(x, y, glow) } else { dot(x, y, hex(0x4A4A68)) }
     }
 
-    /// A slab shed under one sheet of tin, with its rainwater tank.
+    /// A shed under a slanting roof, with the tank, silo or stack that goes with it.
     mutating func shed(_ x: Int, _ w: Int) {
-        let slab = hex(0xA97F5C), tin = roofs[1], body = w - 5
+        let (slab, tin, store, tall) = now.place.look.shed, body = w - 5
         shadow(x, width: w, height: 8)
         for i in 0..<body { for y in (ground - 7 + i / 4)..<ground { dot(x + i, y, i % 3 == 2 ? dark(slab, 0.4) : i == 0 ? lit(slab) : slab) } }
         for i in -1...body {
@@ -29,12 +30,17 @@ extension Canvas {
         }
         for y in (ground - 4)..<ground { for i in 2...3 { dot(x + i, y, ink) } }
         for i in 0..<4 {
-            for y in (ground - 6)..<ground { dot(x + body + 1 + i, y, i == 0 ? lit(tin, 0.5) : i == 3 ? dark(tin) : (ground - y) % 2 == 0 ? dark(tin, 0.25) : tin) }
+            for y in (ground - 6 - tall)..<ground { dot(x + body + 1 + i, y, i == 0 ? lit(store, 0.5) : i == 3 ? dark(store) : (ground - y) % 2 == 0 ? dark(store, 0.25) : store) }
         }
     }
 
     /// A timber house up on stumps: tin roof, a verandah along the front and stairs down to the street.
     mutating func house(_ x: Int, _ w: Int, _ h: Int, _ c: Color, _ roof: Color, on: Double) {
+        switch now.place {
+        case .australia: break
+        case .europe, .northAmerica, .eastAsia: return pitchedHouse(x, w, h, c, roof, on: on)
+        default: return flatHouse(x, w, h, c, roof, on: on)
+        }
         var dice = Dice(state: UInt64(x))
         let floor = ground - 4, rail = hex(0xF9F4F3), door = x + w / 2
         shadow(x, width: w, height: h + 4)
@@ -71,6 +77,7 @@ extension Canvas {
         for i in stride(from: 2, to: w - 3, by: 3) {
             for y in stride(from: ground - h + 2, to: ground - 8, by: 3) { window(x + i, y, Double.random(in: 0..<1, using: &dice) < on) }
         }
+        if now.place != .australia { return shopfront(x, w, h, c, tin, on: on) }
         for i in 1..<(w - 2) { for y in (ground - 5)..<(ground - 1) { if i % 5 == 0 { dot(x + i, y, dark(c, 0.6)) } else { window(x + i, y, on > 0.3) } } }
         for i in -1...w {
             dot(x + i, ground - 7, i % 2 == 0 ? lit(tin, 0.3) : tin)
@@ -87,7 +94,7 @@ extension Canvas {
         wall(x, w, h, brick)
         for i in 0..<w {
             let tooth = i % 6
-            for j in 0..<max(0, 4 - tooth * 4 / 5) { if tooth == 0 { window(x + i, ground - h - 1 - j, on > 0.3) } else { dot(x + i, ground - h - 1 - j, dark(roofs[1], 0.2 + Double(tooth) * 0.08)) } }
+            for j in 0..<max(0, 4 - tooth * 4 / 5) { if tooth == 0 { window(x + i, ground - h - 1 - j, on > 0.3) } else { dot(x + i, ground - h - 1 - j, dark(hex(0xA9A8AE), 0.2 + Double(tooth) * 0.08)) } }
             dot(x + i, ground - h, lit(brick, 0.4))
         }
         for i in stride(from: 2, to: w - 3, by: 4) {
@@ -129,17 +136,14 @@ extension Canvas {
             for i in -4...9 { dot(x + w / 2 + i, top, i < -2 ? ink : i % 2 == 0 ? red : dark(red, 0.3)) }
             for y in 1...3 { dot(x + w / 2 + 7, top + y, ink) }
             light(x + w / 2, top - 2, hex(0xD9482F))
-        case .garden:
-            for i in 0..<(w - 1) { for j in 1...3 where dither(x + i, j, 1.1 - Double(j) * 0.3) { dot(x + i, ground - h - j, hex((i + j) % 3 == 0 ? 0x8FAE56 : 0x5A7A40)) } }
+        case .garden: roofGarden(x, w, h, c, on: on)
         }
     }
 
-    /// Pineapples, in rows.
     mutating func crops(_ x: Int, _ w: Int) {
-        for i in 0..<w { dot(x + i, ground, hex(i % 3 == 0 ? 0x8A4A38 : 0xA65F44)) }
-        for i in stride(from: 1, to: w - 3, by: 5) {
-            art(x + i, ground - 5, [" g ", "gGg", " y ", "gog", "GGG"], ["g": 0x8FAE56, "G": 0x5A7A40, "y": 0xF0B850, "o": 0xD98A3C])
-        }
+        let crop = now.place.look.crop, step = crop.rows[0].count + 2, soil = now.place.look.ground[0].1
+        for i in 0..<w { dot(x + i, ground, dark(soil, i % 3 == 0 ? 0.35 : 0.15)) }
+        for i in stride(from: 1, to: w - 3, by: step) { sprite(x + i, bottom: ground - 1, crop) }
     }
 
     mutating func lampPost(_ x: Int, on: Bool) {
@@ -153,16 +157,12 @@ extension Canvas {
         for i in [0, 10] { dot(x + i, ground - 1, ink) }
     }
 
-    /// The council barbecue. It stands where the first fire was. `x` is the middle.
-    mutating func barbecue(_ x: Int, lit cooking: Bool, beat: Int) {
+    /// The council barbecue, or whatever people eat in the street round here. It stands where the first fire was. `x` is the middle.
+    mutating func stall(_ x: Int, lit cooking: Bool, beat: Int) {
+        let stall = now.place.look.stall
         shadow(x - 4, width: 9, height: 4)
-        for i in -4...4 {
-            for y in 1...3 { dot(x + i, ground - y, hex((i + y * 2) % 4 == 0 ? 0x8A4A44 : i > 2 ? 0x8E5A50 : 0xB87460)) }
-            dot(x + i, ground - 4, hex(i > 2 ? 0x7C7690 : 0xDBD2D0))
-        }
-        for i in -1...1 { if cooking { light(x + i, ground - 2, hex((beat / 3 + i) % 3 == 0 ? 0xF08A50 : 0xC4402F)) } else { dot(x + i, ground - 2, ink) } }
-        for i in [-3, -2, 0, 1] { dot(x + i, ground - 5, hex((beat / 24 + i) % 2 == 0 ? 0x9A4A3A : 0xB5653F)) } // snags, turned now and then
-        smoke(x + 2, ground - 6, beat: beat)
+        smoke(x + 2, ground - stall.rows.count - 1, beat: beat)
+        sprite(x - stall.rows[0].count / 2, bottom: ground - 1, stall, fire: cooking ? hex(beat % 6 < 3 ? 0xF08A50 : 0xFFB060) : nil)
     }
 
     mutating func bin(_ x: Int) {
@@ -178,14 +178,11 @@ extension Canvas {
         }
     }
 
-    /// The ferry, bow to the right.
-    mutating func ferry(_ x: Int, beat: Int) {
-        for (j, row) in ["     wwwwwwwwwwww    ", "wwwwwkkwkkwkkwkkww   ", " bbbbbbbbbbbbbbbbbbb ", "  wwwwyywwwwwwwwwww  "].enumerated() {
-            for (i, letter) in row.enumerated() where letter != " " && x + i > 4 && x + i < width - 5 {
-                if letter == "k" { window(x + i, ground - 1 + j, now.hour >= 17 || now.hour < 6.5) } else { dot(x + i, ground - 1 + j, hex(["w": 0xF9F4F3, "b": 0x4D7792, "y": 0xF0B850][letter]!)) }
-            }
-        }
-        for i in 1..<9 where x - i > 4 && x - i < width - 5 && (i + beat / 2) % 3 > 0 { dot(x - i, ground + 2 - i % 2, hex(0xDBD2C0)) }
+    /// The ferry, tram, bus or train, heading right.
+    mutating func ride(_ x: Int, beat: Int) {
+        sprite(x, bottom: ground + 2, now.place.look.ride, within: 5...(width - 6))
+        guard now.place == .australia else { return }
+        for i in 1..<9 where x - i > 4 && x - i < width - 5 && (i + beat / 2) % 3 > 0 { dot(x - i, ground + 2 - i % 2, hex(0xDBD2C0)) } // its wake
     }
 
     /// Sprouts in the first week, buds until the fourth, then flowers that are at their best from week six.
@@ -231,11 +228,13 @@ extension Canvas {
         case (1, 0): tree(75, size: 4, far: true); tree(66, size: 6)
         case (1, 1): shed(54, 13); tree(74, size: 6)
         case (1, 2): house(54, 15, 10, walls[5], roofs[4], on: on); tree(77, size: 5)
-        case (1, _): woolStore(53, 19, 11, on: on); tower(72, 12, 19, walls[5], on: on, balconies: true)
+        case (1, _):
+            if [.australia, .europe, .northAmerica].contains(now.place) { woolStore(53, 19, 11, on: on) } else { shop(54, 17, 12, walls[4], awning: 0xD9713C, on: on) }
+            tower(72, 12, 19, walls[5], on: on, balconies: true)
         case (2, 0): awning(135); stones(150)
         // The couple's place. Everything round it is rebuilt; this house is not for sale.
         case (2, _):
-            if age == 1 { palm(137, 10) } else if age == 2 { tree(137, size: 5) } else { tower(131, 9, 25, walls[2], on: on, balconies: true) }
+            if age == 1 { [.australia, .latinAmerica, .southAsia, .africa].contains(now.place) ? palm(137, 10) : tree(138, size: 4) } else if age == 2 { tree(137, size: 5) } else { tower(131, 9, 25, walls[2], on: on, balconies: true) }
             house(142, 15, 9, walls[6], roofs[0], on: on)
         case (3, 0): tree(168, size: 7)
         case (3, 1): crops(162, 22)

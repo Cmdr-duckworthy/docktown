@@ -264,13 +264,13 @@ public struct Town {
         if now.event == .lanterns { c.lanterns(84, 131, beat: beat) } else if let colors = flags { c.bunting(84, 131, colors) } else if progress.extras.contains("Bunting") { c.bunting(84, 131) }
         if progress.extras.contains("Lamp Posts") { for x in [49, 85, 131, 187, 255] { c.lampPost(x, on: cosy) } }
         if progress.extras.contains("Bench") || era >= 2 { c.bench(middle - 20) }
-        if era >= 2 { c.bin(80); c.barbecue(middle + 4, lit: cosy || hour >= 11 && hour < 14, beat: beat) } else { c.smoke(middle + 1, ground - (cosy ? 9 : 4), beat: beat) }
+        if era >= 2 { c.bin(80); c.stall(middle + 4, lit: cosy || hour >= 11 && hour < 14, beat: beat) } else { c.smoke(middle + 1, ground - (cosy ? 9 : 4), beat: beat) }
 
         dressUp(&c)
         if now.event == .picnic { c.picnic(middle + 9) }
         if era >= 2 && hour >= 6.5 && hour < 18 { // works its way between the bin and the barbecue
             let walk = beat / 5 % 80
-            c.ibis(84 + (walk < 40 ? walk : 80 - walk), face: walk < 40 ? 1 : -1, beat: beat)
+            c.hangerOn(84 + (walk < 40 ? walk : 80 - walk), face: walk < 40 ? 1 : -1, beat: beat)
         }
         if now.event == .stars { c.telescope(251) }
         for (i, p) in people.enumerated().reversed() where p.doing != .asleep {
@@ -290,7 +290,7 @@ public struct Town {
         }
         c.cat(cat.x, ground - 1 - cat.up, cat.moving ? .walk : cat.napping ? .nap : .sit, face: cat.face, beat: beat)
         if era == 3 {
-            for i in 0..<2 { c.ferry((beat / 2 + i * 260) % 520 - 24, beat: beat) }
+            for i in 0..<2 { c.ride((beat / 2 + i * 260) % 520 - 27, beat: beat) }
         }
         if now.event == .rain && people[0].doing != .asleep { c.umbrella(people[0].x) }
         let (a, b) = (people[Town.throwers.0], people[Town.throwers.1])
@@ -301,7 +301,7 @@ public struct Town {
         if era < 2 { c.fire(middle, size: feast ? 2 : cosy ? 1 : 0, beat: beat) }
         if era >= 2 && feast { c.fireworks(beat: beat, every: hour >= 23.8 || hour < 0.3 ? 5 : 12) }
         // Flying foxes set out at dusk, whatever the day.
-        if now.occasions.contains(.halloween) && cosy || hour >= 17.8 && hour < 18.8 && now.snow == 0 && now.event != .rain { c.bats(beat: beat) }
+        if now.occasions.contains(.halloween) && cosy || hour >= 17.8 && hour < 18.8 && now.place == .australia && now.snow == 0 && now.event != .rain { c.bats(beat: beat) }
         if now.occasions.contains(.birthday) { c.confetti(80, 136, beat: beat) }
         if now.event == .stars { c.stars(beat: beat) }
         if now.event == .lanterns { c.fireflies(beat: beat) }
@@ -376,6 +376,7 @@ public struct Town {
     public static func check() {
         Growth.check()
         Moment.check()
+        Place.check()
         Occasion.check()
         func at(_ hour: Double, _ day: Int = 0) -> Moment { Moment(hour: hour, day: day, season: 1.5, event: nil) }
         precondition(night(12) == 0 && night(0) == 1 && night(23) == 1 && night(6.5) == 0)
@@ -415,6 +416,15 @@ public struct Town {
                 let town = Town(progress: Growth().imagining(age: age), now: scene.moment)
                 precondition(!town.pixels().isEmpty)
                 if scene.moment.occasions == [.birthday] { precondition(town.partying && town.people[4].x == town.place(4)!.x, "someone missed the party") }
+            }
+        }
+        for place in Place.allCases {
+            for age in 0..<4 {
+                for hour in [12.0, 20] {
+                    var now = at(hour)
+                    now.place = place
+                    precondition(!Town(progress: Growth().imagining(age: age), now: now).pixels().isEmpty)
+                }
             }
         }
         // A new building gets scaffolding for a while, and only one goes up at a time.
