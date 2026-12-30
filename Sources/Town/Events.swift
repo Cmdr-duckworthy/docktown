@@ -2,13 +2,14 @@
 extension Canvas {
     mutating func fallenLeaves(_ amount: Double, beat: Int) {
         guard amount > 0 else { return }
+        let colors = now.season < 1 ? [0xA993E0, 0xC9B8F0, 0x8A76C4] : [0xD9713C, 0xF0B850, 0x9A4A3A] // jacaranda petals in spring
         for x in 6..<(width - 6) where (x * 37) % 100 < Int(amount * 30) {
-            dot(x, ground - (x % 11 == 0 ? 1 : 0), hex([0xD9713C, 0xF0B850, 0x9A4A3A][x % 3]))
+            dot(x, ground - (x % 11 == 0 ? 1 : 0), hex(colors[x % 3]))
         }
         for i in 0..<6 { // and a few still on their way down
             let age = (beat + i * 17) % 100
             guard age < 28 else { continue }
-            dot([64, 73, 168, 226, 281, 286][i] + age / 5 + age / 3 % 2, ground - 12 + age * 12 / 28, hex([0xD9713C, 0xF0B850][i % 2]))
+            dot([64, 73, 168, 226, 281, 286][i] + age / 5 + age / 3 % 2, ground - 12 + age * 12 / 28, hex(colors[i % 2]))
         }
     }
 
@@ -25,13 +26,13 @@ extension Canvas {
     }
 
     mutating func picnic(_ x: Int) {
-        for i in 0..<18 { for j in 0..<2 { dot(x + i + j, ground + j, hex((i / 2 + j) % 2 == 0 ? 0xF4F1E4 : 0xD9482F)) } }
-        art(x + 12, ground - 4, [" bb ", "b  b", "abab", "baba"], ["a": 0xB98A5E, "b": 0x8A5A3C])
+        for i in 0..<18 { for j in 0..<2 { dot(x + i + j, ground + j, hex(i % 5 == 2 ? 0xF0B850 : (i + j) % 5 < 2 ? 0x3F5B50 : 0x5E7A66)) } }
+        art(x + 12, ground - 4, ["wwwww", "bbbbB", "bwwbB", "bbbbB"], ["w": 0xF9F4F3, "b": 0x4D7792, "B": 0x3A5570]) // the esky
     }
 
     mutating func snowman(_ x: Int) {
-        art(x, ground - 8, [" kkk ", " www ", " kwko", " www ", " rrr ", "wwwwd", "wwkwd", "wwwwd"],
-            ["k": 0x33283F, "w": 0xF9F4F3, "d": 0xCBD5DB, "o": 0xEF6A3C, "r": 0xD9482F])
+        art(x, ground - 8, [" yyy ", "yyyyy", " kkkk", " wwwo", " www ", "wbwbd", "wwbwd", "wwwwd"], // dressed for the beach
+            ["k": 0x33283F, "w": 0xF9F4F3, "d": 0xCBD5DB, "o": 0xEF6A3C, "y": 0xF0B850, "b": 0x4D7792])
     }
 
     /// A ball thrown between two people, there and back.
