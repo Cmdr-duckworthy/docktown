@@ -25,8 +25,58 @@ final class TownView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    static var now: Moment {
-        let date = Date(), calendar = Calendar(identifier: .gregorian)
+    /// Called with what to say and where, in this view's points.
+    var said: (Town.Reply, NSRect) -> Void = { _, _ in }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// The art pixel under a point in this view, whose rows count from the top.
+    private func pixel(_ point: NSPoint) -> (x: Int, y: Int) {
+        let scale = bounds.width / CGFloat(Town.width)
+        return (Int((point.x / scale).rounded(.down)), townHeight - 1 - Int((point.y / scale).rounded(.down)))
+    }
+
+    func hasTarget(at point: NSPoint) -> Bool {
+        guard bounds.contains(point) else { return false }
+        let (x, y) = pixel(point)
+        return (preview?.town ?? town).target(x: x, y: y) != nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil), (x, y) = pixel(point)
+        guard let target = (preview?.town ?? town).target(x: x, y: y) else { return }
+        var reply: Town.Reply
+        if preview != nil {
+            reply = preview!.town.tap(target)
+        } else {
+            reply = town.tap(target)
+            if case .visitor(let visitor) = target, progress.photograph(visitor, day: TownView.now.day) { reply.text += " Now in your album." }
+        }
+        said(reply, NSRect(x: point.x - 1, y: point.y, width: 2, height: 2))
+    }
+
+    /// Hours since the first day, by the Mac's clock, as the diary counts them.
+    static var hour: Int { now.day * 24 + Int(now.hour) }
+
+    static func date(ofHour hour: Int) -> Date {
+        let calendar = Calendar(identifier: .gregorian), today = calendar.startOfDay(for: Date())
+        let day = calendar.date(byAdding: .day, value: hour / 24 - now.day, to: today) ?? today
+        return calendar.date(bySettingHour: hour % 24, minute: 0, second: 0, of: day) ?? day
+    }
+
+    func writeDiary() {
+        progress.catchUp(to: TownView.hour) { hour in
+            let date = TownView.date(ofHour: hour)
+            var moment = TownView.moment(at: date)
+            moment.occasions = Occasion.on(date, zone: .autoupdatingCurrent)
+            return moment
+        }
+    }
+
+    static var now: Moment { moment(at: Date()) }
+
+    static func moment(at date: Date) -> Moment {
+        let calendar = Calendar(identifier: .gregorian)
         let time = calendar.dateComponents([.hour, .minute], from: date)
         let zone = TimeZone.autoupdatingCurrent.identifier // macOS moves this along when the Mac travels
         var now = Moment(hour: Double(time.hour ?? 12) + Double(time.minute ?? 0) / 60, day: calendar.ordinality(of: .day, in: .era, for: date) ?? 0,
@@ -92,7 +142,7 @@ let menuIcon: NSImage = {
     return image
 }()
 
-final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
+final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate, NSSharingServicePickerDelegate, NSSharingServiceDelegate {
     let dock = Dock()
     var panel: NSPanel!
     var town: TownView!
@@ -100,10 +150,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     var staged: (version: String, app: URL)?
     var checking = false
     var updateItem: NSMenuItem!
-    let ageItem = NSMenuItem(), coinItem = NSMenuItem(), todayItem = NSMenuItem(), buildMenu = NSMenu(), birthdayMenu = NSMenu()
+    let ageItem = NSMenuItem(), coinItem = NSMenuItem(), todayItem = NSMenuItem(), buildMenu = NSMenu(), birthdayMenu = NSMenu(), diaryMenu = NSMenu(), albumMenu = NSMenu()
+    let albumItem = NSMenuItem()
     let birthdays = Birthdays()
     var dockShows = true, target = NSRect.zero, slides = Date.distantPast
     var largest = 1.0
+    let card = NSPopover()
+    var cardCloses: DispatchWorkItem?
+    var leftAt: Int?, news: [String] = [] // the hour the screen went dark, and what to tell once somebody is back
+    var picker: NSSharingServicePicker?, outgoing: Postcard?
+    var arrivals: [URL] = [] // opened before the town was ready
 
     func applicationDidFinishLaunching(_ note: Notification) {
         UserDefaults.standard.register(defaults: ["automaticUpdates": true, "townScale": 1])
@@ -114,8 +170,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true // nothing to click yet
+        panel.ignoresMouseEvents = true // but see `feel`
         town = TownView()
+        town.said = { [weak self] reply, place in self?.show(reply.title, reply.text, at: place) }
         panel.contentView = town
         place()
         panel.orderFrontRegardless()
@@ -147,7 +204,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             item.target = self
             item.tag = i
         }
-        menu.addItem(withTitle: "Birthdays", action: nil, keyEquivalent: "").submenu = birthdayMenu
+        menu.addItem(withTitle: "Town Diary", action: nil, keyEquivalent: "").submenu = diaryMenu
+        albumItem.submenu = albumMenu
+        menu.addItem(albumItem)
+        menu.addItem(withTitle: "Send a Traveller…", action: #selector(sendTraveller), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Name the Couple…", action: #selector(nameCouple), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Birthdays and Events", action: nil, keyEquivalent: "").submenu = birthdayMenu
         menu.addItem(withTitle: "Preview for a Minute", action: nil, keyEquivalent: "").submenu = previews
         menu.addItem(.separator())
         for (title, action) in [("Hide Town", #selector(toggle)), ("Move Left", #selector(moveLeft)),
@@ -174,17 +236,67 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
 
         // Timers stop while the Mac sleeps, so only minutes with it on count.
         Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            self?.town.writeDiary()
             self?.town.progress.minute()
             self?.celebrate()
         }
         if birthdays.usesCalendar { birthdays.ask() }
+        if town.progress.written > 0 { leftAt = town.progress.written }
+        welcomeBack()
         celebrate()
-        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.place() }
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.leftAt = TownView.hour }
+        workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.welcomeBack() }
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.place()
+            self?.feel()
+        }
         Timer.scheduledTimer(withTimeInterval: 1 / Double(Town.framesPerSecond), repeats: true) { [weak self] _ in
             // Rests while hidden, covered or on a sleeping screen.
             guard let self, self.panel.occlusionState.contains(.visible) else { return }
             self.town.advance()
         }
+        arrivals.forEach(receive)
+        arrivals = []
+    }
+
+    /// Takes clicks only while the pointer is on somebody, so the rest still reach whatever is behind the town.
+    func feel() {
+        let mouse = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
+        panel.ignoresMouseEvents = !(panel.isVisible && town.hasTarget(at: town.convert(mouse, from: nil)))
+        let locked = !news.isEmpty && (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+        if !news.isEmpty && !locked && panel.isVisible {
+            show("While you were away", news.joined(separator: "\n"), at: NSRect(x: town.bounds.midX - 1, y: town.bounds.midY, width: 2, height: 2), seconds: 15)
+            news = []
+        }
+    }
+
+    /// Writes up the diary for the time nobody was looking, and tells the last of it.
+    func welcomeBack() {
+        town.writeDiary()
+        if let leftAt, TownView.hour > leftAt { news = town.progress.diary.filter { $0.hour > leftAt }.suffix(3).map(\.text) }
+        leftAt = nil
+    }
+
+    func show(_ title: String, _ text: String, at place: NSRect, seconds: Double = 5) {
+        let words = NSMutableAttributedString(string: title + "\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])
+        words.append(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor]))
+        let label = NSTextField(wrappingLabelWithString: "")
+        label.attributedStringValue = words
+        label.preferredMaxLayoutWidth = 260
+        let size = label.sizeThatFits(NSSize(width: 260, height: 400))
+        label.frame = NSRect(x: 14, y: 10, width: ceil(size.width), height: ceil(size.height))
+        let content = NSViewController()
+        content.view = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.width + 28, height: label.frame.height + 20))
+        content.view.addSubview(label)
+        card.behavior = .applicationDefined
+        card.contentViewController = content
+        card.contentSize = content.view.frame.size
+        card.show(relativeTo: place, of: town, preferredEdge: .maxY)
+        cardCloses?.cancel()
+        let close = DispatchWorkItem { [weak self] in self?.card.performClose(nil) }
+        cardCloses = close
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: close)
     }
 
     /// Where the Dock should be, as tall as the town.
@@ -228,14 +340,34 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     func celebrate() {
         birthdays.look()
         town.occasions = Occasion.on(Date(), zone: .autoupdatingCurrent).union(birthdays.today.isEmpty ? [] : [.birthday])
+        for plan in birthdays.plans {
+            town.occasions.insert(plan.party ? .party : .banner(plan.color))
+            town.progress.noteOncePerDay(plan.party ? "The whole town dressed up for \(plan.title)." : "They hung a banner for \(plan.title).")
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         let p = town.progress
         ageItem.title = p.next.map { "\(p.ageName), \($0.name) in \($0.hours) h" } ?? p.ageName
         coinItem.title = p.coins == 1 ? "1 coin" : "\(p.coins) coins"
-        todayItem.title = "Today: " + birthdays.today.joined(separator: ", ")
-        todayItem.isHidden = birthdays.today.isEmpty
+        let today = birthdays.today + birthdays.plans.map(\.title)
+        todayItem.title = "Today: " + today.joined(separator: ", ")
+        todayItem.isHidden = today.isEmpty
+
+        diaryMenu.removeAllItems()
+        let time = DateFormatter()
+        time.setLocalizedDateFormatFromTemplate("EEE j")
+        for entry in p.diary.suffix(20).reversed() { diaryMenu.addItem(withTitle: "\(time.string(from: TownView.date(ofHour: entry.hour)))  \(entry.text)", action: nil, keyEquivalent: "") }
+
+        albumItem.title = "Album (\(p.album.count) of \(Visitor.allCases.count))"
+        albumMenu.removeAllItems()
+        let day = DateFormatter()
+        day.setLocalizedDateFormatFromTemplate("dMMMy")
+        for visitor in Visitor.allCases {
+            let caught = p.album[visitor.rawValue]
+            let item = albumMenu.addItem(withTitle: caught.map { "\(visitor.name), \(day.string(from: TownView.date(ofHour: $0 * 24 + 12)))" } ?? "Not seen yet. \(visitor.hint).", action: nil, keyEquivalent: "")
+            if caught != nil { item.image = picture(of: visitor) }
+        }
 
         birthdayMenu.removeAllItems()
         let fromCalendar = birthdayMenu.addItem(withTitle: "Use My Calendar", action: #selector(toggleCalendar), keyEquivalent: "")
@@ -302,6 +434,89 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         celebrate()
     }
 
+    func picture(of visitor: Visitor) -> NSImage? {
+        let (width, height, pixels) = visitor.picture
+        guard let data = CGDataProvider(data: Data(pixels) as CFData), let image = CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
+        return NSImage(size: NSSize(width: width * 2, height: height * 2), flipped: false) { rect in
+            NSGraphicsContext.current?.cgContext.interpolationQuality = .none
+            NSGraphicsContext.current?.cgContext.draw(image, in: rect)
+            return true
+        }
+    }
+
+    @objc func nameCouple() {
+        let fields = [32.0, 0].map { NSTextField(frame: NSRect(x: 0, y: $0, width: 220, height: 24)) }, view = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 56))
+        for (i, field) in fields.enumerated() {
+            field.stringValue = town.progress.couple[i]
+            field.placeholderString = Growth().name(i)
+            view.addSubview(field)
+        }
+        let alert = NSAlert()
+        alert.messageText = "What are the two of them called?"
+        alert.informativeText = "First the one in blue, then the one in pink."
+        alert.accessoryView = view
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = fields[0]
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        town.progress.couple = fields.map { Postcard.tidy($0.stringValue) }
+    }
+
+    // MARK: Visiting
+
+    /// A traveller goes as a small file, by AirDrop, Messages or Mail, and arrives when the other Docktown opens it.
+    @objc func sendTraveller() {
+        let who = town.progress.traveller
+        let from = NSTextField(frame: NSRect(x: 0, y: 32, width: 220, height: 24)), gift = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 220, height: 26))
+        from.placeholderString = "Your town's name"
+        from.stringValue = town.progress.town
+        gift.addItems(withTitles: ["\(Postcard.coins) coins"] + Growth.flowers.map { "A \($0.0.lowercased()) to plant" })
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 58))
+        view.addSubview(from)
+        view.addSubview(gift)
+        let alert = NSAlert()
+        alert.messageText = "\(who) would like to visit another town"
+        alert.informativeText = "Send \(who) to somebody who has Docktown too. They open the file, and \(who) walks around their town until tomorrow. The present costs \(Postcard.coins) coins."
+        alert.accessoryView = view
+        alert.addButton(withTitle: "Send…")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = from
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn, let button = statusItem.button else { return }
+        let name = Postcard.tidy(from.stringValue)
+        town.progress.town = name
+        let postcard = Postcard(name: who, town: name.isEmpty ? "a town on another Dock" : name, flower: gift.indexOfSelectedItem == 0 ? nil : gift.indexOfSelectedItem - 1)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(who) is visiting").appendingPathExtension(Postcard.fileExtension)
+        do { try JSONEncoder().encode(postcard).write(to: file) } catch { return say("\(who) could not leave", error.localizedDescription) }
+        outgoing = postcard
+        let picker = NSSharingServicePicker(items: [file])
+        picker.delegate = self
+        self.picker = picker
+        picker.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    }
+
+    func sharingServicePicker(_ picker: NSSharingServicePicker, delegateFor service: NSSharingService) -> NSSharingServiceDelegate? { self }
+
+    func sharingService(_ service: NSSharingService, didShareItems items: [Any]) {
+        if let outgoing { town.progress.sent(outgoing) }
+        outgoing = nil
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if town == nil { arrivals += urls } else { urls.forEach(receive) }
+    }
+
+    func receive(_ url: URL) {
+        let data = try? FileHandle(forReadingFrom: url).read(upToCount: 4096)
+        guard let postcard = data.flatMap(Postcard.read) else { return say("Nobody stepped out", "Docktown could not read that file.") }
+        town.writeDiary()
+        guard let gift = town.progress.welcome(postcard, day: TownView.now.day) else { return say("\(postcard.name) has been here before", "Each traveller visits once.") }
+        say("\(postcard.name) has arrived from \(postcard.town)", "They brought \(gift), and will look around until tomorrow.")
+    }
+
     @objc func removeBirthday(_ item: NSMenuItem) {
         birthdays.typed.remove(at: item.tag)
         celebrate()
@@ -311,7 +526,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     @objc func buy(_ item: NSMenuItem) { town.progress.buy(Growth.extras[item.tag].0) }
     @objc func plant(_ item: NSMenuItem) { town.progress.plant(item.tag, day: TownView.now.day) }
     @objc func preview(_ item: NSMenuItem) { town.preview(age: item.tag) }
-    @objc func previewScene(_ item: NSMenuItem) { town.preview(now: Moment.previews[item.tag].moment) }
+    @objc func previewScene(_ item: NSMenuItem) {
+        var now = Moment.previews[item.tag].moment
+        if now.visitor != nil { // a different one each time
+            now.visitor = Visitor.allCases.randomElement()
+            if now.visitor == .ufo { now.hour = 20 }
+        }
+        town.preview(age: now.visitor == .whale ? 3 : nil, now: now)
+    }
 
     /// A camp looks much the same anywhere, so at least a finished town.
     @objc func previewPlace(_ item: NSMenuItem) { town.preview(age: town.progress.built < 12 ? 2 : nil, now: TownView.now, place: Place.allCases[item.tag]) }
@@ -395,6 +617,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             item.state = scale == min(UserDefaults.standard.double(forKey: "townScale"), largest) ? .on : .off
             return scale <= largest
         }
+        if item.action == #selector(sendTraveller) { return town.progress.coins >= Postcard.coins }
         return true
     }
 }
@@ -409,6 +632,7 @@ func selfTest() {
     precondition(largestScale(dockWidth: 640) == 2 && largestScale(dockWidth: 639) == 1.5 && largestScale(dockWidth: 200) == 0.5)
     Town.check()
     precondition(Birthdays.isBirthday("Sam's 30th Birthday") && Birthdays.isBirthday("BDAY dinner") && !Birthdays.isBirthday("Dentist"))
+    precondition(Birthdays.isParty("Dan & Jo's Wedding") && Birthdays.isParty("Office party!") && !Birthdays.isParty("Third-party review") && !Birthdays.isParty("Partying shot"))
     precondition(southern("Australia/Brisbane") && southern("America/Sao_Paulo") && !southern("America/New_York") && !southern("Europe/London"))
     func revealed(_ was: Bool, _ x: CGFloat, _ y: CGFloat) -> Bool {
         dockRevealed(was: was, mouse: NSPoint(x: x, y: y), screen: NSRect(x: 0, y: 0, width: 1440, height: 900), top: 70)
