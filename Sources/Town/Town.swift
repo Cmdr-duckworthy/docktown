@@ -5,29 +5,31 @@ public struct Town {
     public static let width = 300
     public var progress: Growth
 
-    private enum Doing { case walking, idle, sitting, asleep }
+    enum Doing { case walking, idle, sitting, asleep }
 
-    private struct Villager {
+    struct Villager {
         var x: Int, target: Int
         var face = 1, wait = 0, heart = 0
         var doing = Doing.idle
     }
 
-    private struct Kitten {
+    struct Kitten {
         var x: Int, target: Int
         var face = 1, wait = 0
     }
 
-    private var people: [Villager] = []
-    private var cat = (x: 0, up: 0, face: 1, moving: false, napping: false)
-    private var kittens: [Kitten] = []
-    private var beat = 0
-    private var now: Moment
+    var people: [Villager] = []
+    var cat = (x: 0, up: 0, face: 1, moving: false, napping: false)
+    var kittens: [Kitten] = []
+    var beat = 0
+    var now: Moment
     private var hour: Double { now.hour }
     private var day: Int { now.day }
     private var dice: Dice
     private var shown: Int // plots rebuilt so far, as drawn
     private var works = 0 // frames left on the newest building's scaffolding
+    // Frames left of whatever a click started.
+    var fled = 0, petted: (x: Int, y: Int, left: Int)?, thrown: (x: Int, left: Int, snow: Bool)?
 
     private let width = Town.width, middle = 108 // the fire, later the barbecue
 
@@ -44,19 +46,19 @@ public struct Town {
     // MARK: Growing
 
     /// The order plots are rebuilt in, the same in every age.
-    private static let order = [2, 4, 0, 5, 3, 1]
+    static let order = [2, 4, 0, 5, 3, 1]
 
-    private func age(ofPlot plot: Int) -> Int {
+    func age(ofPlot plot: Int) -> Int {
         let place = Town.order.firstIndex(of: plot)!
         return shown / Growth.plots + (place < shown % Growth.plots ? 1 : 0)
     }
 
     /// The age people dress for: it turns halfway through the building work.
-    private var era: Int { (shown + Growth.plots / 2) / Growth.plots }
+    var era: Int { (shown + Growth.plots / 2) / Growth.plots }
 
     // MARK: Who is who
 
-    private static let headcount = [7, 10, 16, 20]
+    static let headcount = [7, 10, 16, 20]
     private func isKid(_ i: Int) -> Bool { [4, 9, 15].contains(i) }
 
     private func look(_ i: Int) -> Look {
@@ -74,8 +76,7 @@ public struct Town {
     }
 
     private func home(_ i: Int) -> Int {
-        let plot = i < 2 ? 2 : i < 5 ? 0 : i < 7 ? 4 : [5, 1, 3][i % 3]
-        return [26, 58, 140, 170, 196, 264][plot]
+        [26, 58, 140, 170, 196, 264][Folk.plot(of: i)]
     }
 
     /// Some get up, and turn in, before others.
@@ -93,6 +94,9 @@ public struct Town {
         self.now = now
         beat += 1
         works = max(0, works - 1)
+        fled = max(0, fled - 1)
+        petted = petted.flatMap { $0.left > 1 ? ($0.x, $0.y, $0.left - 1) : nil }
+        thrown = thrown.flatMap { $0.left > 1 ? ($0.x, $0.left - 1, $0.snow) : nil }
         if progress.built < shown || progress.built > shown + 1 {
             shown = progress.built // a preview, or a preview ending
             works = 0
@@ -139,8 +143,11 @@ public struct Town {
         }
     }
 
+    /// A birthday, or a party from the Mac's calendar.
+    private var dressed: Bool { !now.occasions.isDisjoint(with: [.birthday, .party]) }
+
     /// Everyone gathers round the cake at lunch and again in the evening.
-    private var partying: Bool { now.occasions.contains(.birthday) && (hour >= 12 && hour < 14 || hour >= 17.5 && hour < 21) }
+    private var partying: Bool { dressed && (hour >= 12 && hour < 14 || hour >= 17.5 && hour < 21) }
 
     private mutating func move(_ i: Int) {
         var p = people[i]
@@ -268,10 +275,8 @@ public struct Town {
 
         dressUp(&c)
         if now.event == .picnic { c.picnic(middle + 9) }
-        if era >= 2 && hour >= 6.5 && hour < 18 { // works its way between the bin and the barbecue
-            let walk = beat / 5 % 80
-            c.hangerOn(84 + (walk < 40 ? walk : 80 - walk), face: walk < 40 ? 1 : -1, beat: beat)
-        }
+        if let visitor { c.visitor(visitor, beat: beat) }
+        drawPlay(&c)
         if now.event == .stars { c.telescope(251) }
         for (i, p) in people.enumerated().reversed() where p.doing != .asleep {
             let dancing = partying && p.doing == .idle && (beat / 3 + i) % 2 == 0
@@ -296,18 +301,20 @@ public struct Town {
         let (a, b) = (people[Town.throwers.0], people[Town.throwers.1])
         if now.event == .fight && a.x == 161 && b.x == 182 { c.volley(a.x + 4, b.x - 2, snow: now.snow > 0, beat: beat) }
         if now.event == .rain || now.event == .snowfall { c.falling(snow: now.event == .snowfall, beat: beat) }
-        if now.occasions.contains(.birthday) && !cat.moving { c.hat(cat.x + (cat.napping ? (cat.face > 0 ? 6 : 1) : cat.face > 0 ? 2 : 0), ground - 5 - cat.up + (cat.napping ? 0 : -1), .party(0x7CC7C4), face: 1) }
+        if dressed && !cat.moving { c.hat(cat.x + (cat.napping ? (cat.face > 0 ? 6 : 1) : cat.face > 0 ? 2 : 0), ground - 5 - cat.up + (cat.napping ? 0 : -1), .party(0x7CC7C4), face: 1) }
         c.grade(night: night, hearths: [(middle, era < 2 ? 60 : 110)] + (now.event == .stars ? [(246, 40)] : []))
         if era < 2 { c.fire(middle, size: feast ? 2 : cosy ? 1 : 0, beat: beat) }
         if era >= 2 && feast { c.fireworks(beat: beat, every: hour >= 23.8 || hour < 0.3 ? 5 : 12) }
         // Flying foxes set out at dusk, whatever the day.
         if now.occasions.contains(.halloween) && cosy || hour >= 17.8 && hour < 18.8 && now.place == .australia && now.snow == 0 && now.event != .rain { c.bats(beat: beat) }
-        if now.occasions.contains(.birthday) { c.confetti(80, 136, beat: beat) }
+        if dressed { c.confetti(80, 136, beat: beat) }
         if now.event == .stars { c.stars(beat: beat) }
         if now.event == .lanterns { c.fireflies(beat: beat) }
         for (i, p) in people.enumerated() where p.heart > 0 && i != 1 && p.doing != .asleep {
             c.heart(p.x + (i == 0 ? 2 : 3), ground - 11 - (24 - p.heart) / 8, big: i == 0)
         }
+
+        drawThrow(&c)
 
         let low = 1 - abs(night * 2 - 1) // sunrise and sunset
         let sky = mix(mix(hex(0x9CC7DC), hex(0x202F5B), night), hex(0xF0A070), low * 0.8)
@@ -328,21 +335,23 @@ public struct Town {
 
     private var flags: [Int]? {
         for case .national(let colors) in now.occasions { return colors }
-        return now.occasions.isDisjoint(with: [.birthday, .newYearsEve]) ? nil : [0xE8607A, 0xF0B850, 0x7CC7C4, 0xF4F1E4]
+        if !now.occasions.isDisjoint(with: [.birthday, .party, .newYearsEve]) { return [0xE8607A, 0xF0B850, 0x7CC7C4, 0xF4F1E4] }
+        for case .banner(let color) in now.occasions { return [color, 0xF4F1E4] }
+        return nil
     }
 
     private func hat(_ i: Int) -> Canvas.Hat? {
-        if now.occasions.contains(.birthday) { return .party([0xF0B850, 0x7CC7C4, 0xE8607A][i % 3]) }
+        if dressed { return .party([0xF0B850, 0x7CC7C4, 0xE8607A][i % 3]) }
         if now.occasions.contains(.christmas) && i % 3 == 0 { return .santa }
         if now.occasions.contains(.halloween) && i % 3 == 1 { return .witch }
         return nil
     }
 
     private func dressUp(_ c: inout Canvas) {
-        if now.occasions.contains(.birthday) {
+        if dressed {
             c.balloons(86, beat: beat)
             c.balloons(130, beat: beat + 4)
-            c.cake(middle + 11, beat: beat)
+            if now.occasions.contains(.birthday) { c.cake(middle + 11, beat: beat) }
         }
         if now.occasions.contains(.christmas) {
             c.christmasTree(middle + 20, beat: beat, presents: true)
@@ -378,6 +387,9 @@ public struct Town {
         Moment.check()
         Place.check()
         Occasion.check()
+        Visitor.check()
+        Growth.checkDiary()
+        checkPlay()
         func at(_ hour: Double, _ day: Int = 0) -> Moment { Moment(hour: hour, day: day, season: 1.5, event: nil) }
         precondition(night(12) == 0 && night(0) == 1 && night(23) == 1 && night(6.5) == 0)
         for age in 0..<4 {

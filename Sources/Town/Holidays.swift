@@ -3,6 +3,7 @@ import Foundation
 public enum Occasion: Hashable {
     case birthday, newYearsEve, newYearsDay, lunarNewYear, easter, halloween, christmas
     case national([Int]) // the colours to hang up
+    case party, banner(Int) // from the Mac's calendar; a banner is in the calendar's own colour
 
     /// What is being celebrated on this day, where the Mac is. The time zone says which country that is.
     public static func on(_ date: Date, zone: TimeZone) -> Set<Occasion> {

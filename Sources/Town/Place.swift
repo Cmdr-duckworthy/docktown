@@ -25,6 +25,20 @@ public enum Place: String, CaseIterable {
         }
     }
 
+    /// Whatever hangs around the stall.
+    var animal: String {
+        switch self {
+        case .australia: return "an ibis"
+        case .europe: return "a pigeon"
+        case .northAmerica: return "a squirrel"
+        case .latinAmerica: return "the street dog"
+        case .eastAsia: return "a crow"
+        case .southAsia: return "a cow"
+        case .africa: return "a goat"
+        }
+    }
+    var animalFlies: Bool { [.australia, .europe, .eastAsia].contains(self) }
+
     var look: Style { Place.styles[self]! }
 
     static func check() {

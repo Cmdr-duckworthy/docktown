@@ -8,9 +8,10 @@ public struct Moment {
     public var season: Double
     public var event: Event?
     public var place = Place.australia
-    /// Nothing else gets in the way of a celebration, except snow.
+    public var visitor: Visitor?
+    /// Nothing else gets in the way of a celebration, except snow. A banner is only a banner.
     public var occasions: Set<Occasion> = [] {
-        didSet { if !occasions.isEmpty && event != .snowfall { event = nil } }
+        didSet { if event != .snowfall && occasions.contains(where: { if case .banner = $0 { return false } else { return true } }) { event = nil } }
     }
 
     public init(hour: Double, day: Int, season: Double, event: Event?) {
@@ -28,6 +29,12 @@ public struct Moment {
         let season = (week * 7 / 365 * 4 + (southern ? 2 : 0)).truncatingRemainder(dividingBy: 4)
         self.init(hour: hour, day: day, season: season, event: nil)
         event = pick()
+        visitor = Visitor.due(day: day, hour: hour)
+    }
+
+    init(hour: Double, visitor: Visitor) {
+        self.init(hour: hour, day: 0, season: 1.5, event: nil)
+        self.visitor = visitor
     }
 
     /// Things to look at without waiting for them.
@@ -40,6 +47,7 @@ public struct Moment {
         ("Picnic", Moment(hour: 12.5, day: 2, season: 1.2, event: .picnic)),
         ("Lantern Night", Moment(hour: 20, day: 0, season: 1.5, event: .lanterns)),
         ("Stargazing", Moment(hour: 21, day: 1, season: 1.5, event: .stars)),
+        ("Rare Visitor", Moment(hour: 16, visitor: .circus)),
         ("Birthday", Moment(hour: 13, season: 1.2, .birthday)),
         ("New Year's Eve", Moment(hour: 23.95, season: 1.3, .newYearsEve)),
         ("Chinese New Year", Moment(hour: 19, season: 1.7, .lunarNewYear)),

@@ -11,8 +11,42 @@ public struct Growth: Codable, Equatable {
     public var built = 0 // how many plots have been rebuilt, counting every age
     public var garden: [Flower] = []
     public var extras: Set<String> = []
+    public internal(set) var diary: [Entry] = []
+    public internal(set) var written = 0 // the last hour in the diary
+    public internal(set) var album: [String: Int] = [:] // visitors photographed, and the day
+    public var couple = ["", ""] // their names, if somebody gave them any
+    public internal(set) var guest: Guest?
+    var postcards: [String] = [] // sent and received, so that each works once
+    public var town = ""
 
     public init() {}
+
+    /// Anything a town saved by an older version lacks keeps its starting value. Losing a town is not an option.
+    public init(from decoder: Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ value: inout T) throws { value = try saved.decodeIfPresent(T.self, forKey: key) ?? value }
+        try read(.minutes, &minutes)
+        try read(.coins, &coins)
+        try read(.built, &built)
+        try read(.garden, &garden)
+        try read(.extras, &extras)
+        try read(.diary, &diary)
+        try read(.written, &written)
+        try read(.album, &album)
+        try read(.couple, &couple)
+        try read(.postcards, &postcards)
+        try read(.town, &town)
+        guest = try saved.decodeIfPresent(Guest.self, forKey: .guest)
+        if couple.count != 2 { couple = ["", ""] }
+    }
+
+    /// Puts up buildings until there are `count`, and says so in the diary.
+    private mutating func raise(to count: Int) {
+        while built < count {
+            note(Folk.built(Town.order[built % Growth.plots], age: built / Growth.plots + 1))
+            built += 1
+        }
+    }
 
     public static let ages = ["Cave Camp", "Village", "Town", "City"]
     static let plots = 6
@@ -45,7 +79,7 @@ public struct Growth: Codable, Equatable {
         let age = begun
         guard age > 0 else { return }
         let due = (minutes - Growth.starts[age] * 60) / (Growth.pace[age] * 60) + 1
-        built = max(built, (age - 1) * Growth.plots + min(Growth.plots, due))
+        raise(to: (age - 1) * Growth.plots + min(Growth.plots, due))
     }
 
     /// What the next building costs, or nil when this age has nothing left to build.
@@ -54,7 +88,7 @@ public struct Growth: Codable, Equatable {
     public mutating func build() {
         guard let price = buildingPrice, coins >= price else { return }
         coins -= price
-        built += 1
+        raise(to: built + 1)
     }
 
     public mutating func plant(_ kind: Int, day: Int) {

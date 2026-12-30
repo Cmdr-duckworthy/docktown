@@ -25,8 +25,20 @@ cat > "$plist" <<PLIST
 <key>CFBundleVersion</key><string>$VERSION</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
-<key>NSCalendarsFullAccessUsageDescription</key><string>The town throws a party on every birthday in your calendar. It only looks for birthdays, and nothing leaves your Mac.</string>
-<key>NSCalendarsUsageDescription</key><string>The town throws a party on every birthday in your calendar. It only looks for birthdays, and nothing leaves your Mac.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>The town throws a party for birthdays and parties in your calendar and hangs a banner for all-day events. It only looks at today, and nothing leaves your Mac.</string>
+<key>NSCalendarsUsageDescription</key><string>The town throws a party for birthdays and parties in your calendar and hangs a banner for all-day events. It only looks at today, and nothing leaves your Mac.</string>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>Docktown Traveller</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>io.github.cmdr-duckworthy.docktown.traveller</string></array>
+</dict></array>
+<key>UTExportedTypeDeclarations</key><array><dict>
+<key>UTTypeIdentifier</key><string>io.github.cmdr-duckworthy.docktown.traveller</string>
+<key>UTTypeDescription</key><string>Docktown Traveller</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>docktown</string></array></dict>
+</dict></array>
 </dict></plist>
 PLIST
 # Ad-hoc signature: there is no paid Apple Developer account.

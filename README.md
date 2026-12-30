@@ -8,14 +8,22 @@ The town is built the way people build where you are, going by your Mac's time z
 
 Seasons follow the half of the world your Mac's time zone is in and change a little each week. Some days bring rain, a picnic, a snowball or water fight, stargazing or a lantern night. The weather is made up.
 
-The town also celebrates New Year, Chinese New Year, Easter, Halloween, Christmas and the national day of some countries, going by your time zone. It throws a party on every birthday in your Mac's calendar, if you allow it to look, and on any you add under Birthdays in the menu. Nothing it reads leaves your Mac. macOS may ask again after an update.
+The town also celebrates New Year, Chinese New Year, Easter, Halloween, Christmas and the national day of some countries, going by your time zone. If you allow it to look at your Mac's calendar, it throws a party for every birthday and for events with a word like party, wedding or concert in their name, and hangs a banner in the calendar's colour for other all-day events. You can also add birthdays under Birthdays and Events in the menu. It only looks at today, and nothing it reads leaves your Mac. macOS may ask again after an update.
+
+## Things to do
+
+- **Click on people** to see their name, work and home. In winter you throw a snowball at them, in summer water. **Name the Couple** is in the menu.
+- **Shoo the ibis**, or whatever hangs around the stall where you live. Pat the cat and the kittens.
+- **Read the Town Diary** in the menu. When you come back to your Mac, the town tells you what you missed.
+- **Catch the rare visitors.** There are eight, from a whale to a UFO. They stay for 40 minutes; click one while it is there and it goes in your album.
+- **Send a traveller** to somebody else with Docktown, with coins or a flower. They go as a small file by AirDrop, Messages or Mail, with the traveller's and your town's name in it, and arrive when it is opened.
 
 ## Install
 
 1. Download `Docktown.dmg` from the [latest release](https://github.com/Cmdr-duckworthy/docktown/releases/latest), open it and drag Docktown onto Applications.
 2. Open it from Applications. macOS will refuse the first time: go to System Settings > Privacy & Security and choose **Open Anyway**.
 
-Look for the house on stumps in the menu bar. The town earns a coin a minute, to spend there on buildings, decorations and flowers for the garden. Flowers take about six weeks of real days to reach full bloom. **Preview for a Minute** shows a later age, a season, a holiday, a special evening or another part of the world without changing your town. If the town does not start at the left end of your Dock, use Move Left or Move Right. **UI Scale** makes the town smaller or larger, up to what fits on your Dock.
+Look for the house on stumps in the menu bar. The town earns a coin a minute, to spend there on buildings, decorations and flowers for the garden. Flowers take about six weeks of real days to reach full bloom. **Preview for a Minute** shows a later age, a season, a rare visitor, a holiday, a special evening or another part of the world without changing your town. If the town does not start at the left end of your Dock, use Move Left or Move Right. **UI Scale** makes the town smaller or larger, up to what fits on your Dock.
 
 ## Updates
 
