@@ -160,6 +160,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     var leftAt: Int?, news: [String] = [] // the hour the screen went dark, and what to tell once somebody is back
     var picker: NSSharingServicePicker?, outgoing: Postcard?
     var arrivals: [URL] = [] // opened before the town was ready
+    var letters: [Postcard] = [] // arrived with a note nobody has been shown yet
+    var checkingMail = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         UserDefaults.standard.register(defaults: ["automaticUpdates": true, "townScale": 1])
@@ -210,6 +212,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         menu.addItem(albumItem)
         menu.addItem(withTitle: "Send a Traveller…", action: #selector(sendTraveller), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Name the Couple…", action: #selector(nameCouple), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Link Two Towns…", action: #selector(linkTowns), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Birthdays and Events", action: nil, keyEquivalent: "").submenu = birthdayMenu
         menu.addItem(withTitle: "Preview for a Minute", action: nil, keyEquivalent: "").submenu = previews
         menu.addItem(.separator())
@@ -240,7 +243,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             self?.town.writeDiary()
             self?.town.progress.minute()
             self?.celebrate()
+            self?.checkMail()
         }
+        checkMail()
         if birthdays.usesCalendar { birthdays.ask() }
         if town.progress.written > 0 { leftAt = town.progress.written }
         welcomeBack()
@@ -265,10 +270,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     func feel() {
         let mouse = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
         panel.ignoresMouseEvents = !(panel.isVisible && town.hasTarget(at: town.convert(mouse, from: nil)))
-        let locked = !news.isEmpty && (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+        let waiting = !news.isEmpty || !letters.isEmpty
+        let locked = waiting && (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         if !news.isEmpty && !locked && panel.isVisible {
             show("While you were away", news.joined(separator: "\n"), at: NSRect(x: town.bounds.midX - 1, y: town.bounds.midY, width: 2, height: 2), seconds: 15)
             news = []
+        } else if let letter = letters.first, leftAt == nil, !locked, panel.isVisible, !card.isShown {
+            show("\(letter.name) brought a note from \(letter.town)", "“\(letter.note ?? "")”", at: NSRect(x: town.bounds.midX - 1, y: town.bounds.midY, width: 2, height: 2), seconds: 15)
+            letters.removeFirst()
         }
     }
 
@@ -471,25 +480,33 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     /// A traveller goes as a small file, by AirDrop, Messages or Mail, and arrives when the other Docktown opens it.
     @objc func sendTraveller() {
         let who = town.progress.traveller
+        let folder = Mail.folder
+        let note = NSTextField(frame: NSRect(x: 0, y: 64, width: 220, height: 58))
+        note.placeholderString = "A note to go with the present, if you like"
         let from = NSTextField(frame: NSRect(x: 0, y: 32, width: 220, height: 24)), gift = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 220, height: 26))
         from.placeholderString = "Your town's name"
         from.stringValue = town.progress.town
         gift.addItems(withTitles: ["\(Postcard.coins) coins"] + Growth.flowers.map { "A \($0.0.lowercased()) to plant" })
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 58))
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 122))
+        view.addSubview(note)
         view.addSubview(from)
         view.addSubview(gift)
         let alert = NSAlert()
         alert.messageText = "\(who) would like to visit another town"
-        alert.informativeText = "Send \(who) to somebody who has Docktown too. They open the file, and \(who) walks around their town until tomorrow. The present costs \(Postcard.coins) coins."
+        alert.informativeText = (folder == nil ? "Send \(who) to somebody who has Docktown too. They open the file, and \(who)" : "\(who) goes to the town you are linked with and") + " walks around their town until tomorrow. The present costs \(Postcard.coins) coins."
         alert.accessoryView = view
-        alert.addButton(withTitle: "Send…")
+        alert.addButton(withTitle: folder == nil ? "Send…" : "Send")
         alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = from
+        alert.window.initialFirstResponder = note
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn, let button = statusItem.button else { return }
         let name = Postcard.tidy(from.stringValue)
         town.progress.town = name
-        let postcard = Postcard(name: who, town: name.isEmpty ? "a town on another Dock" : name, flower: gift.indexOfSelectedItem == 0 ? nil : gift.indexOfSelectedItem - 1)
+        let postcard = Postcard(name: who, town: name, flower: gift.indexOfSelectedItem == 0 ? nil : gift.indexOfSelectedItem - 1, note: note.stringValue)
+        if let folder {
+            do { try Mail.send(postcard, to: folder) } catch { return say("\(who) could not leave", error.localizedDescription) }
+            return town.progress.sent(postcard)
+        }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(who) is visiting").appendingPathExtension(Postcard.fileExtension)
         do { try JSONEncoder().encode(postcard).write(to: file) } catch { return say("\(who) could not leave", error.localizedDescription) }
         outgoing = postcard
@@ -511,11 +528,66 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     }
 
     func receive(_ url: URL) {
-        let data = try? FileHandle(forReadingFrom: url).read(upToCount: 4096)
-        guard let postcard = data.flatMap(Postcard.read) else { return say("Nobody stepped out", "Docktown could not read that file.") }
+        guard let postcard = Mail.read(url) else { return say("Nobody stepped out", "Docktown could not read that file.") }
         town.writeDiary()
         guard let gift = town.progress.welcome(postcard, day: TownView.now.day) else { return say("\(postcard.name) has been here before", "Each traveller visits once.") }
-        say("\(postcard.name) has arrived from \(postcard.town)", "They brought \(gift), and will look around until tomorrow.")
+        say("\(postcard.name) has arrived from \(postcard.town)", "They brought \(gift), and will look around until tomorrow." + (postcard.note.map { "\n\n“\($0)”" } ?? ""))
+    }
+
+    /// Two Docktowns that share a folder, usually in iCloud Drive, leave their travellers in it for each other.
+    @objc func linkTowns() {
+        let name = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24)), linked = Mail.folder
+        name.placeholderString = "Your town's name"
+        name.stringValue = town.progress.town
+        let alert = NSAlert()
+        alert.messageText = linked == nil ? "Link your town with somebody else's" : "Linked through “\(linked!.lastPathComponent)”"
+        alert.informativeText = linked == nil
+            ? "Once a day somebody walks over to the other town by themselves, and your own travellers and notes go straight there.\n\nFirst make a folder in iCloud Drive and share it with the other person in Finder, so that they can edit it. Then you both choose that folder here."
+            : Mail.reachable ? "Somebody walks over to the other town once a day." : "Docktown can't open that folder now. Choose it again if it was moved."
+        alert.accessoryView = name
+        alert.addButton(withTitle: "Choose Folder…")
+        alert.addButton(withTitle: linked == nil ? "Cancel" : "Done")
+        if linked != nil { alert.addButton(withTitle: "Stop Visits") }
+        NSApp.activate(ignoringOtherApps: true)
+        let answer = alert.runModal()
+        if linked != nil || answer == .alertFirstButtonReturn { town.progress.town = Postcard.tidy(name.stringValue) }
+        if answer == .alertThirdButtonReturn { Mail.folder = nil }
+        guard answer == .alertFirstButtonReturn else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = "Link"
+        panel.message = "Choose the folder you share with the other person."
+        panel.directoryURL = linked ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        Mail.folder = folder
+        checkMail()
+    }
+
+    /// Lets in whoever is waiting in the shared folder, and sends somebody over once a day.
+    func checkMail() {
+        guard !checkingMail, let folder = Mail.folder else { return }
+        checkingMail = true
+        let known = Set(town.progress.postcards)
+        DispatchQueue.global(qos: .utility).async { // a file may still have to come down from iCloud
+            let found = Mail.look(in: folder, known: known)
+            DispatchQueue.main.async { [self] in
+                checkingMail = false
+                Mail.reachable = found != nil
+                guard let found, Mail.folder == folder else { return }
+                town.writeDiary()
+                for (url, postcard) in found.arrived where town.progress.welcome(postcard, day: TownView.now.day) != nil {
+                    if postcard.note != nil { letters.append(postcard) }
+                    try? FileManager.default.removeItem(at: url)
+                }
+                let now = TownView.now
+                guard now.hour >= 9, now.hour < 18, Mail.lastTrip != now.day, !found.names.contains(Mail.lastFile) else { return }
+                let postcard = Postcard(name: town.progress.traveller, town: town.progress.town)
+                guard (try? Mail.send(postcard, to: folder)) != nil else { return }
+                town.progress.sent(postcard, price: 0)
+            }
+        }
     }
 
     @objc func removeBirthday(_ item: NSMenuItem) {
@@ -620,6 +692,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             item.state = UserDefaults.standard.bool(forKey: "automaticUpdates") ? .on : .off
         }
         if item.action == #selector(toggleNews) { item.state = UserDefaults.standard.bool(forKey: "tellsNews") ? .on : .off }
+        if item.action == #selector(linkTowns) { item.state = Mail.folder == nil ? .off : Mail.reachable ? .on : .mixed }
         if item.action == #selector(rescale) {
             let scale = townScales[item.tag]
             item.state = scale == min(UserDefaults.standard.double(forKey: "townScale"), largest) ? .on : .off
@@ -639,6 +712,7 @@ func selfTest() {
     }
     precondition(largestScale(dockWidth: 640) == 2 && largestScale(dockWidth: 639) == 1.5 && largestScale(dockWidth: 200) == 0.5)
     Town.check()
+    Mail.check()
     precondition(Birthdays.isBirthday("Sam's 30th Birthday") && Birthdays.isBirthday("BDAY dinner") && !Birthdays.isBirthday("Dentist"))
     precondition(Birthdays.isParty("Dan & Jo's Wedding") && Birthdays.isParty("Office party!") && !Birthdays.isParty("Third-party review") && !Birthdays.isParty("Partying shot"))
     precondition(southern("Australia/Brisbane") && southern("America/Sao_Paulo") && !southern("America/New_York") && !southern("Europe/London"))

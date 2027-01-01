@@ -16,7 +16,8 @@ The town also celebrates New Year, Chinese New Year, Easter, Halloween, Christma
 - **Shoo the ibis**, or whatever hangs around the stall where you live. Pat the cat and the kittens.
 - **Read the Town Diary** in the menu. Turn on **Show What I Missed** and the town also tells you the latest when you come back to your Mac.
 - **Catch the rare visitors.** There are eight, from a whale to a UFO. They stay for 40 minutes; click one while it is there and it goes in your album.
-- **Send a traveller** to somebody else with Docktown, with coins or a flower. They go as a small file by AirDrop, Messages or Mail, with the traveller's and your town's name in it, and arrive when it is opened.
+- **Send a traveller** to somebody else with Docktown, with coins or a flower and a note from you. They go as a small file by AirDrop, Messages or Mail, with the traveller's and your town's name and the note in it, and arrive when it is opened.
+- **Link two towns** and nobody has to send files. Make a folder in iCloud Drive, [share it](https://support.apple.com/guide/mac-help/mchl91854a7a) with the other person so that they can edit it, and both choose it under **Link Two Towns…** in the menu. Somebody then walks over by themselves once a day with coins, and your own travellers and notes go straight there. Each file is deleted when the traveller arrives. iCloud can take a few minutes.
 
 ## Install
 

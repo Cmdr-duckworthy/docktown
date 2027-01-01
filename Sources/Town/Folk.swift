@@ -27,7 +27,10 @@ public struct Postcard: Codable, Equatable {
     public var id: String, name: String, town: String
     /// A kind of flower, or nil for coins.
     public var flower: Int?
+    /// What the sender wrote to go with the present.
+    public var note: String?
 
+    public static let noteLength = 140
     public static let coins = 20, fileExtension = "docktown"
 
     /// Files come from outside, so anything odd is refused and names are kept short and on one line.
@@ -35,17 +38,19 @@ public struct Postcard: Codable, Equatable {
         guard data.count < 4096, var card = try? JSONDecoder().decode(Postcard.self, from: data), !card.id.isEmpty, card.id.count <= 64 else { return nil }
         card.name = tidy(card.name)
         card.town = tidy(card.town)
+        card.note = card.note.map { tidy($0, to: noteLength) }.flatMap { $0.isEmpty ? nil : $0 }
         if let flower = card.flower, !Growth.flowers.indices.contains(flower) { return nil }
         return card.name.isEmpty || card.town.isEmpty ? nil : card
     }
 
-    public static func tidy(_ name: String) -> String {
-        String(name.components(separatedBy: .controlCharacters.union(.newlines)).joined(separator: " ").trimmingCharacters(in: .whitespaces).prefix(24))
+    public static func tidy(_ name: String, to length: Int = 24) -> String {
+        String(name.components(separatedBy: .controlCharacters.union(.newlines)).joined(separator: " ").trimmingCharacters(in: .whitespaces).prefix(length))
     }
 }
 
 extension Postcard {
-    public init(name: String, town: String, flower: Int?) {
-        self.init(id: UUID().uuidString, name: name, town: Postcard.tidy(town), flower: flower)
+    public init(name: String, town: String, flower: Int? = nil, note: String = "") {
+        let town = Postcard.tidy(town), note = Postcard.tidy(note, to: Postcard.noteLength)
+        self.init(id: UUID().uuidString, name: name, town: town.isEmpty ? "a town on another Dock" : town, flower: flower, note: note.isEmpty ? nil : note)
     }
 }
