@@ -205,6 +205,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             item.tag = i
         }
         menu.addItem(withTitle: "Town Diary", action: nil, keyEquivalent: "").submenu = diaryMenu
+        menu.addItem(withTitle: "Show What I Missed", action: #selector(toggleNews), keyEquivalent: "").target = self
         albumItem.submenu = albumMenu
         menu.addItem(albumItem)
         menu.addItem(withTitle: "Send a Traveller…", action: #selector(sendTraveller), keyEquivalent: "").target = self
@@ -274,7 +275,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     /// Writes up the diary for the time nobody was looking, and tells the last of it.
     func welcomeBack() {
         town.writeDiary()
-        if let leftAt, TownView.hour > leftAt { news = town.progress.diary.filter { $0.hour > leftAt }.suffix(3).map(\.text) }
+        if UserDefaults.standard.bool(forKey: "tellsNews"), let leftAt, TownView.hour > leftAt { news = town.progress.diary.filter { $0.hour > leftAt }.suffix(3).map(\.text) }
         leftAt = nil
     }
 
@@ -562,6 +563,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         if UserDefaults.standard.bool(forKey: "automaticUpdates") { check(tellMe: false) }
     }
 
+    /// Off until somebody asks for it; the diary is written either way.
+    @objc func toggleNews() {
+        let key = "tellsNews"
+        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: key), forKey: key)
+    }
+
     @objc func toggleAutomatic() {
         let key = "automaticUpdates"
         UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: key), forKey: key)
@@ -612,6 +619,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         if item.action == #selector(toggleAutomatic) {
             item.state = UserDefaults.standard.bool(forKey: "automaticUpdates") ? .on : .off
         }
+        if item.action == #selector(toggleNews) { item.state = UserDefaults.standard.bool(forKey: "tellsNews") ? .on : .off }
         if item.action == #selector(rescale) {
             let scale = townScales[item.tag]
             item.state = scale == min(UserDefaults.standard.double(forKey: "townScale"), largest) ? .on : .off
