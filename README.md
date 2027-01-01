@@ -14,7 +14,7 @@ The town also celebrates New Year, Chinese New Year, Easter, Halloween, Christma
 
 - **Click on people** to see their name, work and home. In winter you throw a snowball at them, in summer water. **Name the Couple** is in the menu.
 - **Shoo the ibis**, or whatever hangs around the stall where you live. Pat the cat and the kittens.
-- **Read the Town Diary** in the menu. When you come back to your Mac, the town tells you what you missed.
+- **Read the Town Diary** in the menu. Turn on **Show What I Missed** and the town also tells you the latest when you come back to your Mac.
 - **Catch the rare visitors.** There are eight, from a whale to a UFO. They stay for 40 minutes; click one while it is there and it goes in your album.
 - **Send a traveller** to somebody else with Docktown, with coins or a flower. They go as a small file by AirDrop, Messages or Mail, with the traveller's and your town's name in it, and arrive when it is opened.
 
