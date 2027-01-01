@@ -57,7 +57,7 @@ extension Town {
         case .visitor(let v): return Reply(title: v.name, text: v.diary)
         case .traveller:
             let guest = progress.guest(on: now.day)
-            return Reply(title: guest?.name ?? "A traveller", text: "Visiting from \(guest?.town ?? "another town").")
+            return Reply(title: guest?.name ?? "A traveller", text: "Visiting from \(guest?.town ?? "another town")." + (guest?.note.map { "\n“\($0)”" } ?? ""))
         }
     }
 

@@ -9,6 +9,7 @@ extension Growth {
 
     public struct Guest: Codable, Equatable {
         public var name: String, town: String, day: Int
+        public var note: String?
     }
 
     static let diaryLength = 60
@@ -82,10 +83,10 @@ extension Growth {
     /// Somebody who feels like a trip, but never one of the couple.
     public var traveller: String { Folk.names[Int.random(in: 2..<Town.headcount[(built + Growth.plots / 2) / Growth.plots])] }
 
-    /// Call once the postcard has really gone; it costs what it carries.
-    public mutating func sent(_ card: Postcard) {
-        guard !postcards.contains(card.id), coins >= Postcard.coins else { return }
-        coins -= Postcard.coins
+    /// Call once the postcard has really gone; it costs what it carries, unless the traveller left by themselves.
+    public mutating func sent(_ card: Postcard, price: Int = Postcard.coins) {
+        guard !postcards.contains(card.id), coins >= price else { return }
+        coins -= price
         postcards.append(card.id)
         note("\(card.name) packed a bag and went to visit another town.")
     }
@@ -94,7 +95,7 @@ extension Growth {
     public mutating func welcome(_ card: Postcard, day: Int) -> String? {
         guard !postcards.contains(card.id) else { return nil }
         postcards.append(card.id)
-        guest = Guest(name: card.name, town: card.town, day: day)
+        guest = Guest(name: card.name, town: card.town, day: day, note: card.note)
         var gift = "\(Postcard.coins) coins"
         if let kind = card.flower, garden.count < Growth.gardenSize {
             garden.append(Flower(kind: kind, planted: day))
@@ -103,6 +104,7 @@ extension Growth {
             coins += Postcard.coins
         }
         note("\(card.name) came from \(card.town) with \(gift).")
+        if let words = card.note { note("The note from \(card.town) says “\(words)”") }
         return gift
     }
 
@@ -137,6 +139,13 @@ extension Growth {
         p.sent(card)
         precondition(p.coins == 22 && p.welcome(card, day: 5) == nil, "not back to its own town")
         precondition(other.welcome(card, day: 5) != nil && other.welcome(card, day: 5) == nil && other.garden.count == 1 && other.guest(on: 6) != nil && other.guest(on: 7) == nil)
+        let letter = Postcard(name: "Pip", town: " ", note: " See you\nat six \(String(repeating: "x", count: 200))")
+        precondition(letter.town == "a town on another Dock" && letter.note!.hasPrefix("See you at six") && letter.note!.count == Postcard.noteLength)
+        precondition(Postcard.read(try! JSONEncoder().encode(letter)) == letter && Postcard(name: "Pip", town: "a", note: " ").note == nil)
+        precondition(other.welcome(letter, day: 6) == "20 coins" && other.guest(on: 6)?.note == letter.note && other.diary.last!.text.contains("See you at six"))
+        let coins = p.coins
+        p.sent(letter, price: 0)
+        precondition(p.coins == coins && p.postcards.contains(letter.id))
         precondition(Growth().visitor(Moment(hour: 9, visitor: .whale)) == .wombat && Growth().imagining(age: 3).visitor(Moment(hour: 9, visitor: .whale)) == .whale)
     }
 }

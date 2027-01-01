@@ -16,7 +16,7 @@ public struct Growth: Codable, Equatable {
     public internal(set) var album: [String: Int] = [:] // visitors photographed, and the day
     public var couple = ["", ""] // their names, if somebody gave them any
     public internal(set) var guest: Guest?
-    var postcards: [String] = [] // sent and received, so that each works once
+    public internal(set) var postcards: [String] = [] // sent and received, so that each works once
     public var town = ""
 
     public init() {}
