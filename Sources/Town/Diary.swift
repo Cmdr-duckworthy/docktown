@@ -28,7 +28,7 @@ extension Growth {
     public mutating func catchUp(to hour: Int, moment: (Int) -> Moment) {
         if written == 0 || hour < written - 26 { // a new diary, or the clock was wrong before
             written = hour
-            if diary.isEmpty { note("Somebody bought a notebook and called it the town diary.") }
+            if diary.isEmpty { note("Someone bought a notebook, so now we have a town diary.") }
             return
         }
         guard hour > written else { return } // also after flying west
@@ -56,16 +56,16 @@ extension Growth {
     private func gossip(_ place: Place, _ dice: inout Dice) -> String {
         let era = (built + Growth.plots / 2) / Growth.plots, folk = Array(2..<Town.headcount[era]).shuffled(using: &dice).map { Folk.names[$0] }, (a, b) = (folk[0], folk[1])
         let couple = "\(name(0)) and \(name(1))"
-        var lines = ["\(a) and \(b) are not speaking. It is about a ladder.", "\(couple) went the long way home.", "The cat was asleep on a roof. The cat was asleep on another roof.",
-                     "\(a) told \(b) a secret. Everyone knows it now."]
+        var lines = ["\(a) and \(b) aren't talking. Something about a ladder.", "\(couple) took the long way home.", "The cat slept on one roof all morning, then went and slept on another one.",
+                     "\(a) told \(b) a secret and now everyone knows."]
         if era == 0 {
-            lines += ["\(a) invented a wheel. \(b) sat on it.", "\(a) drew \(b) on the rock. It does not look like \(b).", "The fire nearly went out. \(a) says it did not.", "\(a) found a very good stick."]
+            lines += ["\(a) invented the wheel and \(b) sat on it.", "\(a) drew \(b) on the rock. Looks nothing like \(b).", "The fire nearly went out. \(a) reckons it didn't.", "\(a) found a really good stick."]
         } else {
-            lines += ["The kittens got into \(a)'s laundry.", "\(a) won the raffle and gave the prize to \(b).", "\(a) painted the door green, then blue, then green."]
+            lines += ["The kittens got into \(a)'s washing.", "\(a) won the raffle and gave the prize to \(b).", "\(a) painted the door green, then blue, then green again."]
         }
         if era >= 2 {
             let animal = place.animal
-            lines += ["\(animal.capitalizedFirst) stole \(a)'s lunch.", "\(animal.capitalizedFirst) stole a pie. \(b) saw everything and did nothing.", "The queue for lunch went round the corner.", "\(a) lost an umbrella and found three."]
+            lines += ["\(animal.capitalizedFirst) pinched \(a)'s lunch.", "\(animal.capitalizedFirst) pinched a pie. \(b) just stood there and watched.", "The lunch queue went right around the corner.", "\(a) lost an umbrella and somehow came home with three."]
         }
         return lines.randomElement(using: &dice)!
     }
@@ -76,7 +76,7 @@ extension Growth {
     @discardableResult public mutating func photograph(_ visitor: Visitor, day: Int) -> Bool {
         guard album[visitor.rawValue] == nil else { return false }
         album[visitor.rawValue] = day
-        note("A photo for the album: \(visitor.name).")
+        note("New photo in the album: \(visitor.name).")
         return true
     }
 
@@ -88,7 +88,7 @@ extension Growth {
         guard !postcards.contains(card.id), coins >= price else { return }
         coins -= price
         postcards.append(card.id)
-        note("\(card.name) packed a bag and went to visit another town.")
+        note("\(card.name) packed a bag and set off for another town.")
     }
 
     /// Each postcard works once, and not in the town that sent it. Returns what it brought.
@@ -103,8 +103,8 @@ extension Growth {
         } else {
             coins += Postcard.coins
         }
-        note("\(card.name) came from \(card.town) with \(gift).")
-        if let words = card.note { note("The note from \(card.town) says “\(words)”") }
+        note("\(card.name) turned up from \(card.town) with \(gift).")
+        if let words = card.note { note("Note from \(card.town): “\(words)”") }
         return gift
     }
 
@@ -157,16 +157,16 @@ extension String {
 private extension Occasion {
     var diary: String? {
         switch self {
-        case .birthday: return "Cake for breakfast. There is a birthday today."
-        case .party: return "Balloons are up. Today is a party."
+        case .birthday: return "It's a birthday today, so we had cake for breakfast."
+        case .party: return "The balloons are up for today's party."
         case .banner: return nil
-        case .newYearsEve: return "Nobody is going to bed tonight."
-        case .newYearsDay: return "A new year. Very quiet until lunch."
-        case .lunarNewYear: return "Red lanterns all down the street, and a dragon under them."
-        case .easter: return "Somebody hid eggs in the night."
-        case .halloween: return "The children are ghosts again."
-        case .christmas: return "The tree is up and the lights work, mostly."
-        case .national: return "Flags out for the national day."
+        case .newYearsEve: return "Nobody's going to bed tonight."
+        case .newYearsDay: return "Happy new year! Pretty quiet until lunch, though."
+        case .lunarNewYear: return "Red lanterns all down the street and a dragon dancing underneath."
+        case .easter: return "Someone hid eggs everywhere last night."
+        case .halloween: return "The kids are ghosts again."
+        case .christmas: return "The tree's up and most of the lights work."
+        case .national: return "The flags are out for the national day."
         }
     }
 }
@@ -174,12 +174,12 @@ private extension Occasion {
 private extension Moment.Event {
     func diary(snow: Bool) -> String {
         switch self {
-        case .rain: return "Rain. Everyone went in except the two with the umbrella."
-        case .snowfall: return "It snowed on everything, including the cat."
-        case .picnic: return "A picnic for two by the fire."
-        case .fight: return snow ? "Snowball fight. No winners." : "Water fight. Everyone lost."
-        case .lanterns: return "They hung the lanterns up tonight."
-        case .stars: return "Clear sky. The telescope came out."
+        case .rain: return "It rained. Everyone ran inside except the two with the umbrella."
+        case .snowfall: return "It snowed on everything, cat included."
+        case .picnic: return "Those two had a picnic by the fire."
+        case .fight: return snow ? "Big snowball fight. No idea who won." : "There was a water fight and everyone got soaked."
+        case .lanterns: return "The lanterns are up tonight."
+        case .stars: return "Clear night, so the telescope came out."
         }
     }
 }

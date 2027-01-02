@@ -50,7 +50,7 @@ final class TownView: NSView {
             reply = preview!.town.tap(target)
         } else {
             reply = town.tap(target)
-            if case .visitor(let visitor) = target, progress.photograph(visitor, day: TownView.now.day) { reply.text += " Now in your album." }
+            if case .visitor(let visitor) = target, progress.photograph(visitor, day: TownView.now.day) { reply.text += " Added to your album." }
         }
         said(reply, NSRect(x: point.x - 1, y: point.y, width: 2, height: 2))
     }
@@ -352,13 +352,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         town.occasions = Occasion.on(Date(), zone: .autoupdatingCurrent).union(birthdays.today.isEmpty ? [] : [.birthday])
         for plan in birthdays.plans {
             town.occasions.insert(plan.party ? .party : .banner(plan.color))
-            town.progress.noteOncePerDay(plan.party ? "The whole town dressed up for \(plan.title)." : "They hung a banner for \(plan.title).")
+            town.progress.noteOncePerDay(plan.party ? "Everyone dressed up for \(plan.title)." : "Put a banner up for \(plan.title).")
         }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         let p = town.progress
-        ageItem.title = p.next.map { "\(p.ageName), \($0.name) in \($0.hours) h" } ?? p.ageName
+        ageItem.title = p.next.map { "\(p.ageName) (\($0.name) in \($0.hours == 1 ? "1 hour" : "\($0.hours) hours"))" } ?? p.ageName
         coinItem.title = p.coins == 1 ? "1 coin" : "\(p.coins) coins"
         let today = birthdays.today + birthdays.plans.map(\.title)
         todayItem.title = "Today: " + today.joined(separator: ", ")
@@ -375,7 +375,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         day.setLocalizedDateFormatFromTemplate("dMMMy")
         for visitor in Visitor.allCases {
             let caught = p.album[visitor.rawValue]
-            let item = albumMenu.addItem(withTitle: caught.map { "\(visitor.name), \(day.string(from: TownView.date(ofHour: $0 * 24 + 12)))" } ?? "Not seen yet. \(visitor.hint).", action: nil, keyEquivalent: "")
+            let item = albumMenu.addItem(withTitle: caught.map { "\(visitor.name), \(day.string(from: TownView.date(ofHour: $0 * 24 + 12)))" } ?? "Not spotted yet. \(visitor.hint).", action: nil, keyEquivalent: "")
             if caught != nil { item.image = picture(of: visitor) }
         }
 
@@ -398,13 +398,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             item.tag = tag
             item.isEnabled = p.coins >= price
         }
-        if let price = p.buildingPrice { offer("Next Building Now", price, #selector(build)) }
+        if let price = p.buildingPrice { offer("Put Up the Next Building", price, #selector(build)) }
         for (i, extra) in Growth.extras.enumerated() where !p.extras.contains(extra.0) { offer(extra.0, extra.1, #selector(buy), tag: i) }
         if p.garden.count < Growth.gardenSize {
             buildMenu.addItem(.separator())
             for (i, flower) in Growth.flowers.enumerated() { offer("Plant a \(flower.0)", Growth.flowerPrice, #selector(plant), tag: i) }
         }
-        if buildMenu.items.isEmpty { buildMenu.addItem(withTitle: "Everything is built for now", action: nil, keyEquivalent: "").isEnabled = false }
+        if buildMenu.items.isEmpty { buildMenu.addItem(withTitle: "Nothing left to build right now", action: nil, keyEquivalent: "").isEnabled = false }
     }
 
     @objc func toggleCalendar() {
@@ -415,7 +415,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
                 birthdays.ask()
             } else if !birthdays.allowed {
-                say("Docktown can't see your calendar", "Turn it on in System Settings > Privacy & Security > Calendars, with full access. Or add birthdays by hand.")
+                say("Docktown can't see your calendar", "Turn it on in System Settings > Privacy & Security > Calendars and pick full access. You can also just add birthdays yourself.")
             }
         }
         celebrate()
@@ -431,7 +431,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         fields.addSubview(date)
         let alert = NSAlert()
         alert.messageText = "Whose birthday?"
-        alert.informativeText = "The year does not matter."
+        alert.informativeText = "Don't worry about the year."
         alert.accessoryView = fields
         alert.addButton(withTitle: "Add")
         alert.addButton(withTitle: "Cancel")
@@ -464,8 +464,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
             view.addSubview(field)
         }
         let alert = NSAlert()
-        alert.messageText = "What are the two of them called?"
-        alert.informativeText = "First the one in blue, then the one in pink."
+        alert.messageText = "What are their names?"
+        alert.informativeText = "The top one is in blue and the bottom one is in pink."
         alert.accessoryView = view
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
@@ -482,7 +482,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         let who = town.progress.traveller
         let folder = Mail.folder
         let note = NSTextField(frame: NSRect(x: 0, y: 64, width: 220, height: 58))
-        note.placeholderString = "A note to go with the present, if you like"
+        note.placeholderString = "Add a note (optional)"
         let from = NSTextField(frame: NSRect(x: 0, y: 32, width: 220, height: 24)), gift = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 220, height: 26))
         from.placeholderString = "Your town's name"
         from.stringValue = town.progress.town
@@ -492,8 +492,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         view.addSubview(from)
         view.addSubview(gift)
         let alert = NSAlert()
-        alert.messageText = "\(who) would like to visit another town"
-        alert.informativeText = (folder == nil ? "Send \(who) to somebody who has Docktown too. They open the file, and \(who)" : "\(who) goes to the town you are linked with and") + " walks around their town until tomorrow. The present costs \(Postcard.coins) coins."
+        alert.messageText = "\(who) wants to visit another town"
+        alert.informativeText = (folder == nil ? "Send \(who) to someone else who has Docktown. Once they open the file, \(who)" : "\(who) heads to the town you're linked with and") + " wanders around their town until tomorrow. The present costs \(Postcard.coins) coins."
         alert.accessoryView = view
         alert.addButton(withTitle: folder == nil ? "Send…" : "Send")
         alert.addButton(withTitle: "Cancel")
@@ -504,11 +504,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         town.progress.town = name
         let postcard = Postcard(name: who, town: name, flower: gift.indexOfSelectedItem == 0 ? nil : gift.indexOfSelectedItem - 1, note: note.stringValue)
         if let folder {
-            do { try Mail.send(postcard, to: folder) } catch { return say("\(who) could not leave", error.localizedDescription) }
+            do { try Mail.send(postcard, to: folder) } catch { return say("\(who) couldn't leave", error.localizedDescription) }
             return town.progress.sent(postcard)
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(who) is visiting").appendingPathExtension(Postcard.fileExtension)
-        do { try JSONEncoder().encode(postcard).write(to: file) } catch { return say("\(who) could not leave", error.localizedDescription) }
+        do { try JSONEncoder().encode(postcard).write(to: file) } catch { return say("\(who) couldn't leave", error.localizedDescription) }
         outgoing = postcard
         let picker = NSSharingServicePicker(items: [file])
         picker.delegate = self
@@ -528,10 +528,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
     }
 
     func receive(_ url: URL) {
-        guard let postcard = Mail.read(url) else { return say("Nobody stepped out", "Docktown could not read that file.") }
+        guard let postcard = Mail.read(url) else { return say("Couldn't open that file", "Docktown wasn't able to read it.") }
         town.writeDiary()
-        guard let gift = town.progress.welcome(postcard, day: TownView.now.day) else { return say("\(postcard.name) has been here before", "Each traveller visits once.") }
-        say("\(postcard.name) has arrived from \(postcard.town)", "They brought \(gift), and will look around until tomorrow." + (postcard.note.map { "\n\n“\($0)”" } ?? ""))
+        guard let gift = town.progress.welcome(postcard, day: TownView.now.day) else { return say("\(postcard.name) has already visited", "Each traveller only works once.") }
+        say("\(postcard.name) is here from \(postcard.town)", "They brought \(gift) and they're staying until tomorrow." + (postcard.note.map { "\n\n“\($0)”" } ?? ""))
     }
 
     /// Two Docktowns that share a folder, usually in iCloud Drive, leave their travellers in it for each other.
@@ -540,10 +540,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         name.placeholderString = "Your town's name"
         name.stringValue = town.progress.town
         let alert = NSAlert()
-        alert.messageText = linked == nil ? "Link your town with somebody else's" : "Linked through “\(linked!.lastPathComponent)”"
+        alert.messageText = linked == nil ? "Link your town with someone else's" : "Linked using “\(linked!.lastPathComponent)”"
         alert.informativeText = linked == nil
-            ? "Once a day somebody walks over to the other town by themselves, and your own travellers and notes go straight there.\n\nFirst make a folder in iCloud Drive and share it with the other person in Finder, so that they can edit it. Then you both choose that folder here."
-            : Mail.reachable ? "Somebody walks over to the other town once a day." : "Docktown can't open that folder now. Choose it again if it was moved."
+            ? "Once a day, someone from your town walks over to theirs. Any travellers and notes you send go straight there too.\n\nTo set it up, make a folder in iCloud Drive and share it with the other person from Finder. Make sure they're allowed to edit it. Then both of you choose that folder here."
+            : Mail.reachable ? "Someone walks over to the other town once a day." : "Docktown can't open that folder right now. If you've moved it, choose it again."
         alert.accessoryView = name
         alert.addButton(withTitle: "Choose Folder…")
         alert.addButton(withTitle: linked == nil ? "Cancel" : "Done")
@@ -558,7 +558,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Link"
-        panel.message = "Choose the folder you share with the other person."
+        panel.message = "Choose the folder you both share."
         panel.directoryURL = linked ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         Mail.folder = folder
@@ -655,7 +655,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
         } catch {
             self.staged = nil // download it again next time
             updateItem.title = "Check for Updates…"
-            say("The update could not be installed", error.localizedDescription)
+            say("Couldn't install the update", error.localizedDescription)
         }
     }
 
@@ -669,12 +669,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDe
                 if let found = try await Update.download() {
                     staged = found
                     updateItem.title = "Restart to Update to \(found.version)"
-                    if tellMe { say("Docktown \(found.version) is ready", "Choose Restart to Update in the menu.") }
+                    if tellMe { say("Docktown \(found.version) is ready", "Choose Restart to Update in the menu to install it.") }
                 } else if tellMe {
-                    say("You have the latest version", "This is Docktown \(Update.current).")
+                    say("You're up to date", "Docktown \(Update.current) is the latest version.")
                 }
             } catch {
-                if tellMe { say("Could not update", error.localizedDescription) }
+                if tellMe { say("Couldn't update", error.localizedDescription) }
             }
         }
     }

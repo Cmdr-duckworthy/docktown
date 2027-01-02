@@ -48,7 +48,7 @@ enum Update {
 
     private static func fetch(_ url: URL) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure("Could not reach GitHub.") }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure("Couldn't reach GitHub.") }
         return data
     }
 
@@ -68,13 +68,13 @@ enum Update {
         let prefix = "https://github.com/\(repo)/releases/download/"
         func url(_ name: String) throws -> URL {
             guard let found = release.assets.first(where: { $0.name == name })?.browser_download_url,
-                  found.absoluteString.hasPrefix(prefix) else { throw Failure("The release is not ready yet.") }
+                  found.absoluteString.hasPrefix(prefix) else { throw Failure("The new version isn't ready to download yet.") }
             return found
         }
         let zip = try await fetch(try url(asset))
         let sums = String(decoding: try await fetch(try url("SHA256SUMS")), as: UTF8.self)
         let hash = SHA256.hash(data: zip).map { String(format: "%02x", $0) }.joined()
-        guard sum(for: asset, in: sums) == hash else { throw Failure("The download did not match its checksum.") }
+        guard sum(for: asset, in: sums) == hash else { throw Failure("The download didn't match its checksum.") }
 
         // Same volume as the app, so the swap is a rename.
         let folder = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,

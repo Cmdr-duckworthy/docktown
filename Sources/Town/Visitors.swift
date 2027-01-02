@@ -18,23 +18,23 @@ public enum Visitor: String, CaseIterable, Codable {
     /// Where to look, for whoever has not seen it yet.
     public var hint: String {
         switch self {
-        case .whale: return "Swims up the river of an Australian city"
-        case .ufo: return "Comes after dark"
-        case .balloon: return "Drifts over by day"
-        default: return "Passes through by day or in the evening"
+        case .whale: return "Only swims up the river in an Australian city"
+        case .ufo: return "Comes out after dark"
+        case .balloon: return "Drifts over during the day"
+        default: return "Passes through during the day or evening"
         }
     }
 
     var diary: String {
         switch self {
-        case .whale: return "A whale took a wrong turn and came up the river."
-        case .circus: return "The circus rolled through. The unicyclist only fell off once."
-        case .ufo: return "A UFO hovered over the rooftops, then thought better of it."
-        case .balloon: return "A hot-air balloon came over, very low. Somebody dropped a sandwich."
-        case .penguin: return "A penguin arrived with a suitcase and asked for directions."
-        case .wombat: return "A wombat the size of a car walked down the street. Nobody argued."
-        case .house: return "Someone moved house, and took the house."
-        case .band: return "The band marched past, slightly out of step."
+        case .whale: return "A whale took a wrong turn and ended up in the river."
+        case .circus: return "The circus came through. The unicyclist only fell off once."
+        case .ufo: return "A UFO hung around over the rooftops for a bit, then left."
+        case .balloon: return "A hot-air balloon came over really low. Someone dropped a sandwich."
+        case .penguin: return "A penguin turned up with a suitcase and asked for directions."
+        case .wombat: return "A wombat the size of a car walked down the street. We got out of the way."
+        case .house: return "Someone moved house and took the actual house with them."
+        case .band: return "The band marched past, a bit out of step."
         }
     }
 

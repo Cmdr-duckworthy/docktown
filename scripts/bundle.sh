@@ -25,8 +25,8 @@ cat > "$plist" <<PLIST
 <key>CFBundleVersion</key><string>$VERSION</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
-<key>NSCalendarsFullAccessUsageDescription</key><string>The town throws a party for birthdays and parties in your calendar and hangs a banner for all-day events. It only looks at today, and nothing leaves your Mac.</string>
-<key>NSCalendarsUsageDescription</key><string>The town throws a party for birthdays and parties in your calendar and hangs a banner for all-day events. It only looks at today, and nothing leaves your Mac.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Docktown throws a party when your calendar has a birthday or a party in it, and hangs a banner for all-day events. It only looks at today, and nothing leaves your Mac.</string>
+<key>NSCalendarsUsageDescription</key><string>Docktown throws a party when your calendar has a birthday or a party in it, and hangs a banner for all-day events. It only looks at today, and nothing leaves your Mac.</string>
 <key>CFBundleDocumentTypes</key><array><dict>
 <key>CFBundleTypeName</key><string>Docktown Traveller</string>
 <key>CFBundleTypeRole</key><string>Viewer</string>
