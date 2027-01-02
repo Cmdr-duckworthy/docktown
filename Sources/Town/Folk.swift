@@ -4,8 +4,8 @@ import Foundation
 enum Folk {
     static let names = ["Blue", "Rosie", "Murray", "Odette", "Pip", "Tadeusz", "Ines", "Bao", "Wren", "Juno", "Omar", "Priya", "Fergus", "Noor", "Esi", "Tui", "Kenji", "Marisol", "Dot", "Leif"]
     private static let camp = ["Finds the good firewood", "Knows every berry", "Minds the fire", "Tracks wallaby-sized things", "Collects sticks", "Scrapes hides", "Paints on the rock"]
-    private static let later = ["Fixes anything with a hinge", "Grows the flowers", "Night baker", "Runs the post", "Loses footballs", "Roof repairs", "Teaches the little ones", "Last bus and lost property",
-                                "Paints shop signs", "Climbs everything", "Cooks at the stall", "Doctor", "Sweeps the street before dawn", "Mends shoes", "Sells fruit", "Asks why", "Plays the clarinet", "Night nurse", "Knows everyone", "Builds the next thing"]
+    private static let later = ["Fixes anything with a hinge", "Grows the flowers", "Bakes all night", "Delivers the post", "Loses footballs", "Fixes roofs", "Teaches the little ones", "Drives the last bus and looks after lost property",
+                                "Paints shop signs", "Climbs everything", "Cooks at the stall", "The town doctor", "Sweeps the street before dawn", "Mends shoes", "Sells fruit", "Asks why a lot", "Plays the clarinet", "Nurse on the night shift", "Knows everyone", "Always building something"]
 
     static func work(_ i: Int, era: Int) -> String { era == 0 && i < camp.count ? camp[i] : later[i] }
 
@@ -16,7 +16,7 @@ enum Folk {
 
     /// What to write when the plot has been rebuilt for `age`.
     static func built(_ plot: Int, age: Int) -> String {
-        plot == 2 && age > 1 ? "The street round the red-roofed house is new. The house stays as it is." : "They finished \(homes[age][plot])."
+        plot == 2 && age > 1 ? "There's a new street around the red-roofed house. The house itself hasn't changed." : "Finished building \(homes[age][plot])."
     }
 
     static func plot(of i: Int) -> Int { i < 2 ? 2 : i < 5 ? 0 : i < 7 ? 4 : [5, 1, 3][i % 3] }

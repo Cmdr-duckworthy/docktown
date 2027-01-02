@@ -41,19 +41,19 @@ extension Town {
             let snow = now.snow > 0.5
             if snow || now.season >= 1 && now.season < 2 && now.hour >= 8 && now.hour < 18 {
                 thrown = (people[i].x + 1, 14, snow)
-                return Reply(title: progress.name(i), text: text + (snow ? " Now has snow in one ear." : " Now quite wet."))
+                return Reply(title: progress.name(i), text: text + (snow ? " Has snow in one ear now." : " Pretty wet now."))
             }
             people[who].heart = 24
             return Reply(title: progress.name(i), text: text)
         case .cat:
             petted = (cat.x + 4, ground - 10 - cat.up, 24)
-            return Reply(title: "The Cat", text: cat.napping ? "Purrs without waking up." : "Allows it, for now.")
+            return Reply(title: "The Cat", text: cat.napping ? "Purrs, but doesn't wake up." : "Puts up with it, for now.")
         case .kitten(let i):
             petted = (kittens[i].x + 1, ground - 8, 24)
-            return Reply(title: ["Marmalade", "Ash", "Biscuit"][i], text: "A kitten. Very busy.")
+            return Reply(title: ["Marmalade", "Ash", "Biscuit"][i], text: "Busy being a kitten.")
         case .animal:
             fled = Town.fleeing
-            return Reply(title: "Shoo!", text: "\(now.place.animal.capitalizedFirst) leaves, and will be back for the leftovers in a minute.")
+            return Reply(title: "Shoo!", text: "There goes \(now.place.animal). It'll be back for leftovers in a minute.")
         case .visitor(let v): return Reply(title: v.name, text: v.diary)
         case .traveller:
             let guest = progress.guest(on: now.day)
